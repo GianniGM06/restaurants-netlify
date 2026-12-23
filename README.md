@@ -15,7 +15,7 @@ En ligne : https://gianni-resto.netlify.app
 | `public/js/app.js` | État, navigation (`#testes`, `#envies`, `#carte`, `#resto-<id>`), branchements |
 | `public/js/views/` | Liste, fiche, filtres, formulaire, carte |
 | `public/js/photos.js` | Réduction et envoi des photos |
-| `public/js/place-photos.js` | Photo Google Maps par défaut |
+| `public/js/import-photos.js` | Copie des photos Google Maps, une seule fois |
 | `public/js/model.js`, `filters.js`, `rating.js`, `geo.js` | Logique pure, testée |
 | `public/js/html.js` | Gabarits `` html`…` `` : tout ce qui est interpolé est échappé |
 | `netlify/functions/lib/` | Connexion, transactions, authentification, validation |
@@ -23,8 +23,8 @@ En ligne : https://gianni-resto.netlify.app
 | Endpoint | Accès | Rôle |
 | --- | --- | --- |
 | `GET /api/get-restaurants` | public | Tout le carnet |
-| `GET /api/place-photo?id=` | public | Photo Google Maps d'une fiche, si la clé est en place |
 | `GET /api/photo?id=` | public | Une photo du carnet |
+| `POST /api/import-photo` | token | Copie la photo Google Maps d'une fiche sans photo |
 | `POST /api/photo` | token | Enregistre une photo JPEG, rend son adresse |
 | `GET /api/session` | token | Vérifie que le token peut modifier |
 | `POST /api/upsert-restaurant` | token | Crée ou modifie une fiche |
@@ -51,7 +51,6 @@ DATABASE_URL=postgres://…
 | --- | --- | --- |
 | `NETLIFY_DATABASE_URL` ou `DATABASE_URL` | Connexion Neon | aucune, obligatoire |
 | `ALLOWED_GITHUB_USERS` | Comptes GitHub autorisés à modifier, séparés par des virgules | `giannigm06` |
-| `GOOGLE_PLACES_API_KEY` | Photo Google Maps des fiches sans photo | aucune, facultative |
 
 ## Photos
 
@@ -61,14 +60,15 @@ Depuis une fiche ou le formulaire, une fois connecté : « Ajouter des photos »
 - Retirer une photo d'une fiche ne l'efface pas de cet espace.
 - La sauvegarde JSON contient l'adresse des photos, pas les images.
 
-### Photo Google Maps par défaut
+### Récupérer les photos Google Maps
 
-Tes photos passent toujours devant. Sans clé, les fiches sans photo s'affichent en tuiles compactes. Avec une clé, chaque tuile restée à l'écran demande la photo de son lieu, une fois par visite. Rien n'est stocké (conditions de Google), et l'auteur est affiché.
+Une fois connecté : menu, « Récupérer les photos Google Maps ». L'appli demande une clé Google et copie une photo par resto sans photo, avec le nom de son auteur en légende. Ensuite, plus aucun appel à Google.
 
-1. Dans [Google Cloud](https://console.cloud.google.com/), créer un projet, y associer un compte de facturation et activer « Places API (New) ».
-2. Créer une clé API et la restreindre à cette API.
-3. **Plafonner les demandes de photos à 30 par jour** (page Quotas de l'API). Google offre [1 000 photos par mois](https://developers.google.com/maps/billing-and-pricing/pricing) et facture 7 $ les 1 000 au-delà ; une fois le plafond atteint, le carnet repasse en tuiles compactes jusqu'au lendemain.
-4. Dans Netlify, ajouter la variable `GOOGLE_PLACES_API_KEY`, puis redéployer.
+1. Dans [Google Cloud](https://console.cloud.google.com/), créer un projet avec un compte de facturation, activer « Places API (New) » et créer une clé limitée à cette API. [1 000 photos par mois](https://developers.google.com/maps/billing-and-pricing/pricing) sont gratuites.
+2. Coller la clé dans la fenêtre. Elle n'est enregistrée nulle part.
+3. Supprimer la clé dans Google Cloud une fois la copie finie.
+
+Les conditions de Google n'autorisent pas à conserver ces photos, et elles appartiennent à leurs auteurs. Pour en retirer une : « Modifier », puis l'enlever de la fiche.
 
 ## Compléter les fiches
 

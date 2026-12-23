@@ -14,7 +14,7 @@ import { filterForm, quickChips } from './views/filters.js';
 import { openEditor } from './views/editor.js';
 import { MapView, mapKey, nearList } from './views/map.js';
 import { MAX_PHOTOS, sendPhotos } from './photos.js';
-import { PlacePhotos } from './place-photos.js';
+import { importPhotos } from './import-photos.js';
 
 const $ = (id) => document.getElementById(id);
 const CACHE_KEY = 'carnet';
@@ -34,7 +34,6 @@ const state = {
   error: null,
 };
 const map = new MapView();
-const placePhotos = new PlacePhotos(showPhoto);
 let pendingFocus = null; // adresse à montrer dès que la carte est prête
 
 /* ===== Données ===== */
@@ -49,7 +48,6 @@ async function load() {
   try {
     const json = await api.fetchRestaurants();
     setData(json);
-    placePhotos.enabled = json.config?.placePhotos === true;
     $('notice').hidden = true;
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(json)); } catch { /* stockage plein ou bloqué */ }
     return true;
@@ -131,24 +129,9 @@ function render() {
   if (view === 'map') renderMap(list);
   else {
     $('grid').innerHTML = list.length > 0
-      ? list.map((r) => card(r, state.position, placePhotos.cover(r))).join('')
+      ? list.map((r) => card(r, state.position)).join('')
       : String(emptyState({ view, filtered: hasActiveFilters(filters), searchOnly: active === 0, canEdit: state.canEdit }));
-    placePhotos.watch($('grid'));
   }
-}
-
-/** Une photo Google vient d'arriver : seule sa tuile est redessinée, le focus et le défilement restent. */
-function showPhoto(id) {
-  if (id === null) render();
-  const restaurant = id !== null && find(id);
-  const tile = restaurant && $('grid').querySelector(`.card[data-id="${CSS.escape(id)}"]`);
-  if (tile) {
-    const focused = tile.contains(document.activeElement);
-    tile.outerHTML = String(card(restaurant, state.position, placePhotos.cover(restaurant)));
-    if (focused) $('grid').querySelector(`.card[data-id="${CSS.escape(id)}"] a`).focus();
-  }
-  const open = $('detail').open && find($('detail').dataset.id);
-  if (open && open.photos.length === 0 && (id === null || id === open.id)) drawDetail(open);
 }
 
 async function renderMap(list) {
@@ -212,9 +195,8 @@ function drawDetail(restaurant) {
   $('detail').dataset.id = restaurant.id;
   // Les messages s'affichent dans la fenêtre ouverte : redessiner la fiche ne doit pas les emporter
   const messages = $('detail').querySelector('#toasts');
-  $('detail').innerHTML = String(detailContent(restaurant, { ...state, photo: placePhotos.cover(restaurant) }));
+  $('detail').innerHTML = String(detailContent(restaurant, state));
   if (messages) $('detail').append(messages);
-  if (restaurant.photos.length === 0) placePhotos.load(restaurant.id);
 }
 
 /** Fermer la fiche ramène à la page d'avant, comme le bouton Retour. */
@@ -456,6 +438,7 @@ const MENU = {
     // Une sauvegarde doit partir du serveur, pas d'une copie locale périmée
     if (await load()) { render(); exportData(); } else toast('Le serveur est injoignable : sauvegarde impossible pour le moment.', { type: 'error' });
   },
+  import: openImport,
   login: () => $('login').showModal(),
   logout() {
     auth.signOut();
@@ -464,6 +447,58 @@ const MENU = {
     toast('Tu es déconnecté.');
   },
 };
+
+const withoutPhoto = () => state.restaurants.filter((r) => r.photos.length === 0);
+
+function openImport() {
+  const count = withoutPhoto().length;
+  $('import-intro').textContent = count > 0
+    ? `Une photo sera copiée pour ${plural(count, 'resto')} sans photo, avec le nom de son auteur. Elle reste ensuite dans le carnet.`
+    : 'Tous les restos ont déjà une photo.';
+  $('import-submit').disabled = count === 0;
+  $('import-status').hidden = true;
+  $('import-error').hidden = true;
+  $('import').showModal();
+}
+
+/** Fermer la fenêtre arrête la copie ; la relancer reprend les restos encore sans photo. */
+async function runImport(event) {
+  event.preventDefault();
+  const list = withoutPhoto();
+  const key = $('import-key').value.trim();
+  const status = $('import-status');
+  const progress = (done) => { status.textContent = `${done} sur ${list.length}…`; };
+  $('import-error').hidden = true;
+  $('import-submit').disabled = true;
+  status.hidden = false;
+  progress(0);
+  const { added, without, failed, error } = await importPhotos(
+    list,
+    async (id) => (await api.importPhoto(id, key, auth.token)).photo,
+    {
+      onPhoto: (id, photo) => { replaceLocal({ ...find(id), photos: [photo] }); },
+      onProgress: progress,
+      isStopped: () => !$('import').open,
+    },
+  );
+  render();
+  refreshSilently();
+  const summary = [
+    (added > 0 || !error) && `${plural(added, 'photo ajoutée', 'photos ajoutées')}.`,
+    without.length > 0 && `Sans photo chez Google : ${without.join(', ')}.`,
+    failed.length > 0 && `À réessayer : ${failed.join(', ')}.`,
+  ].filter(Boolean).join(' ');
+  $('import-submit').disabled = withoutPhoto().length === 0;
+  if (!$('import').open) return toast(summary, { type: 'success' });
+  status.textContent = summary;
+  status.hidden = summary === '';
+  if (error) {
+    $('import-error').textContent = error.message;
+    $('import-error').hidden = false;
+  } else if (failed.length === 0) {
+    $('import-key').value = '';
+  }
+}
 
 async function signIn(event) {
   event.preventDefault();
@@ -601,6 +636,7 @@ function setup() {
     MENU[action]();
   });
   $('login-form').addEventListener('submit', signIn);
+  $('import-form').addEventListener('submit', runImport);
 
   $('locate-btn').addEventListener('click', locate);
   $('around-form').addEventListener('submit', searchAround);
@@ -617,10 +653,7 @@ function setup() {
   document.addEventListener('error', (e) => {
     if (!(e.target instanceof HTMLImageElement) || e.target.closest('.leaflet-container')) return;
     const tile = e.target.closest('.card');
-    if (tile) {
-      placePhotos.drop(tile.dataset.id);
-      tile.classList.remove('has-photo');
-    }
+    tile?.classList.remove('has-photo');
     const gallery = e.target.closest('.gallery');
     (e.target.closest('.slides figure, .thumbs button') || e.target).remove();
     if (gallery && !gallery.querySelector('.slides img')) gallery.remove();

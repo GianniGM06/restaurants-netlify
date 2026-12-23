@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { card, emptyState } from '../../public/js/views/list.js';
 import { detailContent } from '../../public/js/views/detail.js';
-import { LOADING } from '../../public/js/place-photos.js';
 import { filterForm, quickChips } from '../../public/js/views/filters.js';
 import { html } from '../../public/js/html.js';
 
@@ -74,16 +73,6 @@ describe('cartes et fiche', () => {
     expect(out).toContain('Retirer le filtre Paris 11e');
     expect(out).toContain('Retirer le filtre 4 et plus');
     expect(String(quickChips(filters, 'wishlist'))).not.toContain('4 et plus');
-  });
-
-  it('photo Google : montrée avec son auteur, demandée une seule fois affichée', () => {
-    const photo = { url: 'https://a.fr/g.jpg', google: true, credit: { name: 'Camille', url: 'javascript:alert(1)' } };
-    expect(String(card(base, null, photo))).toContain('Photo · Camille · Google Maps');
-    expect(String(card(base, null, photo))).not.toContain('data-load');
-    expect(String(card(base, null, LOADING))).toContain('data-load');
-    const detail = String(detailContent(base, { ...reader, photo }));
-    expect(detail).toContain('Photo · Camille · Google Maps');
-    expect(detail).not.toContain('javascript:');
   });
 
   it('le panneau cache au lecteur ce qui ne sert qu\'au propriétaire', () => {

@@ -105,11 +105,28 @@
       <button type="button" data-menu="about"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#circle-help"/></svg>Comment je note</button>
       <button type="button" data-menu="refresh"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#refresh-cw"/></svg>Recharger les adresses</button>
       <button type="button" data-menu="export"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#download"/></svg>Télécharger une sauvegarde</button>
+      <button type="button" data-menu="import" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#image"/></svg>Récupérer les photos Google Maps</button>
       <button type="button" data-menu="login" id="menu-login"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#key-round"/></svg>Connexion de Gianni</button>
       <button type="button" data-menu="logout" id="menu-logout" hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#log-out"/></svg><span id="logout-label">Se déconnecter</span></button>
     </div>
   </dialog>
 
+  <dialog class="sheet small" id="import" aria-labelledby="import-title">
+    <div class="sheet-head">
+      <h2 id="import-title">Photos Google Maps</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
+    </div>
+    <form class="sheet-body" id="import-form">
+      <p id="import-intro"></p>
+      <label class="field">Clé Google
+        <input type="password" id="import-key" autocomplete="off" required>
+        <small>Elle sert le temps de la copie et n'est pas enregistrée.</small>
+      </label>
+      <p id="import-status" role="status" hidden></p>
+      <p class="form-error" id="import-error" role="alert" hidden></p>
+      <button type="submit" class="btn primary wide" id="import-submit">Récupérer les photos</button>
+    </form>
+  </dialog>
   <dialog class="sheet small" id="login" aria-labelledby="login-title">
     <div class="sheet-head">
       <h2 id="login-title">Connexion</h2>
