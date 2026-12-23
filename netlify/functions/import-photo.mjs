@@ -5,6 +5,7 @@
 
    La clé vient du formulaire et ne sert qu'à cet appel : elle n'est ni enregistrée ni journalisée. */
 
+import 'pg'; // sans cette ligne, Netlify ne l'embarque pas : il ne voit pas le require() de lib/db.js
 import auth from './lib/auth.js';
 import db from './lib/db.js';
 import validate from './lib/validate.js';

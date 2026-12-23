@@ -2,6 +2,7 @@
    Même format que « Télécharger une sauvegarde » : le fichier se renvoie tel quel
    à /api/save-restaurants. Netlify ne lance cette fonction que sur le site en ligne. */
 
+import 'pg'; // sans cette ligne, Netlify ne l'embarque pas : il ne voit pas le require() de lib/db.js
 import { getStore } from '@netlify/blobs';
 import notebook from './get-restaurants.js';
 
