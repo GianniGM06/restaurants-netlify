@@ -13,12 +13,13 @@ export function normalize(value) {
 }
 
 /**
- * Arrondissement voulu par un mot : « 5e », « paris 5 », ou « 5 » tout seul. Sans ça, le 5
- * se trouverait dans tous les « 750… ». Dans « 5 rue Daguerre », c'est un numéro : null.
+ * Arrondissement voulu par un mot : « 5e », « paris 5 », « italien 5 ». Sans ça, le 5 se
+ * trouverait dans tous les « 750… ». Dans « 5 rue Daguerre », c'est un numéro : null.
  */
 function districtWanted(word, i, words) {
   const [, number, suffix] = word.match(/^([1-9]|1\d|20)(er|e|eme)?$/) || [];
-  return number && (suffix || words.length === 1 || words[i - 1] === 'paris') ? number : null;
+  const streetNumber = !suffix && words[i - 1] !== 'paris' && ![undefined, 'paris'].includes(words[i + 1]);
+  return number && !streetNumber ? number : null;
 }
 const districtOf = (r) => normalize(r.area ?? r.location).match(/^(?:paris )?(\d{1,2})(?:er|e|eme)\b/)?.[1];
 

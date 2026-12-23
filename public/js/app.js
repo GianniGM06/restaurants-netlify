@@ -214,6 +214,10 @@ function route() {
   if (!restaurant) {
     if (!settled) return; // la copie gardée sur l'appareil peut dater : attendre le serveur
     if (dialog.open) dialog.close();
+    if (!state.fresh) { // l'adresse reste en place : recharger avec du réseau l'ouvrira
+      toast('Ce resto n\'est pas dans la copie gardée sur ton appareil. Recharge la page avec du réseau.', { duration: 8000 });
+      return;
+    }
     toast('Cette adresse n\'est plus dans le carnet.');
     history.replaceState(null, '', HASHES[state.view]);
     return;
@@ -471,6 +475,8 @@ async function toggleFavorite(id, key) {
   } catch (error) {
     changes.clear();
     showFavorites(id, saved);
+    // Connexion expirée : la fiche n'a plus de boutons à remettre en place, on la redessine
+    if (!state.canEdit && $('detail').open && $('detail').dataset.id === id) drawDetail(find(id));
     toast(`Coup de cœur pas enregistré. ${error.message}`, { type: 'error', duration: 8000 });
   } finally {
     pending.delete(id);
@@ -664,7 +670,7 @@ async function signIn(event) {
     $('login').close();
     render();
     if ($('detail').open) drawDetail(find($('detail').dataset.id));
-    if ($('editor-error')) $('editor-error').hidden = true; // « connexion expirée » n'est plus vrai
+    for (const id of ['editor-error', 'top-error']) if ($(id)) $(id).hidden = true; // « connexion expirée » n'est plus vrai
     toast('Tu peux modifier le carnet.', { type: 'success' });
   } catch (error) {
     $('login-error').textContent = error.message;

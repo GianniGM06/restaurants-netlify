@@ -263,6 +263,7 @@ describe('recherche', () => {
     expect(ids('paris 5')).toEqual([1, 3]);
     expect(ids('11e')).toEqual([2]);
     expect(ids('75011')).toEqual([2]);
+    expect(ids('italien 1')).toEqual([]);
     expect(ids('5 rue daguerre')).toEqual([2]); // un numéro de rue
   });
 

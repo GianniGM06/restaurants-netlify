@@ -40,7 +40,7 @@ export function template(r, { title, status, suggestions, remaining, visitOnly }
   const comment = (label, rows) => html`<label class="field">${label}<textarea name="comment" rows="${rows}">${r.comment}</textarea></label>`;
   const visit = html`<label class="field" data-for="tested">Date de la visite<input type="date" name="dateVisited" max="${today()}" value="${(r.dateVisited || '').slice(0, 10)}"></label>`;
   const addFiles = html`<label class="btn file"><input type="file" accept="image/*" multiple id="photo-files">${icon('image')}<span role="status">Ajouter des photos</span></label>`;
-  const addLink = html`<button type="button" class="link" id="add-photo">ou coller un lien</button>`;
+  const addLink = html`<button type="button" class="link" id="add-photo">${visitOnly ? 'Coller le lien d\'une photo' : 'ou coller un lien'}</button>`;
   return html`
     <div class="sheet-head">
       <h2 id="editor-title">${title}</h2>
@@ -48,7 +48,7 @@ export function template(r, { title, status, suggestions, remaining, visitOnly }
     </div>
     <form class="sheet-body" id="editor-form" novalidate>
       ${visitOnly ? html`${loves}${comment('Qu\'est-ce qu\'il faut y prendre ?', 3)}
-      <div class="photo-add">${addFiles}</div>
+      <div><div class="photo-add">${addFiles}</div><p class="hint" id="photo-count" role="status"></p></div>
       <details><summary>Le reste de la fiche</summary><div class="sheet-body">
         ${visit}${identity}${reason}
         <fieldset><legend>Photos</legend><div id="photo-rows"></div><div class="photo-add">${addLink}</div></fieldset>
@@ -103,7 +103,6 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved,
   const rows = dialog.querySelector('#photo-rows');
   // Copie : retirer une photo puis annuler ne doit pas toucher la fiche affichée
   let photos = (existing?.photos || []).map((p) => ({ url: p.url, comment: p.comment || '' }));
-  let added = 0;
   if (becomesTested || !existing) form.dateVisited.value = today();
 
   const values = () => ({
@@ -119,6 +118,9 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved,
   const drawPhotos = () => {
     rows.innerHTML = photos.map(photoRow).join('');
     dialog.querySelectorAll('.photo-add').forEach((el) => { el.hidden = photos.length >= MAX_PHOTOS; });
+    // Au retour du resto, la galerie est repliée : dire ce qu'elle contient
+    const count = dialog.querySelector('#photo-count');
+    if (count) count.textContent = photos.length > 0 ? `${plural(photos.length, 'photo')} dans la fiche` : '';
   };
   const fail = (message, field) => {
     error.textContent = message;
@@ -158,9 +160,7 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved,
     const result = await send(files, (text) => { label.textContent = text; });
     photos.push(...result.uploaded);
     drawPhotos();
-    added += result.uploaded.length;
-    // Au retour du resto, la galerie est repliée : le bouton dit ce qui est parti
-    label.textContent = becomesTested && added > 0 ? plural(added, 'photo ajoutée', 'photos ajoutées') : 'Ajouter des photos';
+    label.textContent = 'Ajouter des photos';
     input.value = '';
     input.disabled = false;
     saveButton.disabled = false;
