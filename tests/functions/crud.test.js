@@ -322,6 +322,15 @@ describe('validation commune', () => {
   });
 });
 
+describe('testé pas encore noté', () => {
+  it('ratings: null est accepté et efface les anciennes notes', async () => {
+    const res = await upsertHandler(post({ ...validTested, restaurant: { ...validTested.restaurant, ratings: null } }));
+    expect(res.statusCode).toBe(200);
+    expect(queries.some((q) => /INSERT INTO ratings/.test(q.sql))).toBe(false);
+    expect(queries.some((q) => /DELETE FROM ratings/.test(q.sql))).toBe(true);
+  });
+});
+
 describe('session', () => {
   const get = (token) => sessionHandler({ httpMethod: 'GET', headers: token ? { authorization: `Bearer ${token}` } : {} });
 

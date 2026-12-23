@@ -1,9 +1,10 @@
 /* L'assiette : la signature visuelle du carnet. Chaque adresse a la sienne,
-   toujours la même (motif tiré de son identifiant, nappe tirée de sa cuisine).
+   toujours la même (motif tiré de son identifiant, nappe de sa cuisine).
    La note est servie dedans ; une adresse à essayer a l'assiette vide. */
 
 import { html } from './html.js';
 import { formatNote } from './format.js';
+import { UNCLASSIFIED } from './model.js';
 
 export function hash(value) {
   let h = 5381;
@@ -13,8 +14,8 @@ export function hash(value) {
   return (h ^ (h >>> 12)) >>> 0;
 }
 
-/** Classes CSS de la nappe d'une adresse. */
-export const clothClass = (r) => `cloth c${hash(r.type) % 6} p${hash(r.id) % 3}`;
+/** Classes CSS de la nappe : couleur selon la cuisine, ou selon l'adresse si elle n'est pas classée. */
+export const clothClass = (r) => `cloth c${hash(r.cuisine === UNCLASSIFIED ? r.id : r.cuisine) % 6} p${hash(r.id) % 3}`;
 
 const RIMS = [
   html`<circle cx="60" cy="60" r="50" stroke-width="2.5"/>`,

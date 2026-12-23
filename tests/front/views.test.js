@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { card, emptyState, favorites } from '../../public/js/views/list.js';
+import { card, emptyState, pickFavorites } from '../../public/js/views/list.js';
 import { detailContent } from '../../public/js/views/detail.js';
 import { html } from '../../public/js/html.js';
 
@@ -50,11 +50,22 @@ describe('cartes et fiche', () => {
     expect(String(detailContent(base, { ...reader, canEdit: true }))).toContain('data-action="edit"');
   });
 
+  const rated = (id, n) => ({ ...base, id, ratings: { plats: n, vins: n, accueil: n, lieu: n }, winesNotTested: false });
+
   it('les favoris attendent trois adresses notées, la meilleure d\'abord', () => {
-    const rated = (id, n) => ({ ...base, id, name: `R${n}`, ratings: { plats: n, vins: n, accueil: n, lieu: n }, winesNotTested: false });
-    expect(String(favorites([rated('1', 3), rated('2', 5)]))).toBe('');
-    const out = String(favorites([rated('1', 3), rated('2', 5), rated('3', 4)]));
-    expect(out.indexOf('R5')).toBeLessThan(out.indexOf('R4'));
+    expect(pickFavorites([rated('1', 3), rated('2', 5)], 'j').picks).toEqual([]);
+    const { picks, tied } = pickFavorites([rated('1', 3), rated('2', 5), rated('3', 4), rated('4', 2)], 'j');
+    expect(picks.map((r) => r.id)).toEqual(['2', '3', '1']);
+    expect(tied).toBe(false);
+  });
+
+  it('ex aequo : la meilleure reste, les autres sont tirées au sort et signalées', () => {
+    const list = [rated('9', 5), ...Array.from({ length: 30 }, (_, i) => rated(String(i + 10), 4))];
+    const { picks, tied } = pickFavorites(list, '2026-01-01');
+    expect(picks).toHaveLength(3);
+    expect(picks[0].id).toBe('9');
+    expect(tied).toBe(true);
+    expect(pickFavorites(list, '2026-01-01').picks).toEqual(picks);
   });
 
   it('état vide : le bouton d\'ajout n\'apparaît que pour le propriétaire', () => {

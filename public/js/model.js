@@ -2,6 +2,27 @@
 
 import { isSafeHttpUrl } from './html.js';
 
+/** Cuisines posées par défaut lors des imports : elles n'apprennent rien au lecteur. */
+export const UNCLASSIFIED = 'à classer';
+const PLACEHOLDER_TYPES = [UNCLASSIFIED, 'restaurant'];
+
+/** Arrondissement lu dans l'adresse (« 75011 Paris » ou « Paris 11e Arrondissement »), null sinon. */
+export function parisDistrict(address) {
+  const text = String(address || '');
+  const n = Number((text.match(/\b75[01](\d{2})\b/) || text.match(/Paris (\d{1,2})er? Arrondissement/i))?.[1]);
+  return n >= 1 && n <= 20 ? `${n}${n === 1 ? 'er' : 'ème'} arrondissement` : null;
+}
+
+/** Ajoute ce que l'affichage et les filtres utilisent : `cuisine` et `area`. Rien n'est écrit en base. */
+export function enrich(r) {
+  const vague = !r.location || r.location.trim().toLowerCase() === 'paris';
+  return {
+    ...r,
+    cuisine: !r.type || PLACEHOLDER_TYPES.includes(r.type) ? UNCLASSIFIED : r.type,
+    area: (vague && parisDistrict(r.address)) || r.location || null,
+  };
+}
+
 /** Aplatit la réponse de l'API : chaque fiche porte son statut et une seule galerie. */
 export function fromApi(json) {
   const adopt = (status) => (r) => {
@@ -12,7 +33,7 @@ export function fromApi(json) {
     } else if (r.photo) {
       photos.sort((a, b) => (b.url === r.photo) - (a.url === r.photo));
     }
-    return { ...r, id: String(r.id), status, photo: null, photos };
+    return enrich({ ...r, id: String(r.id), status, photo: null, photos });
   };
   return [
     ...(json.tested || []).map(adopt('tested')),
@@ -46,8 +67,8 @@ export function buildRestaurant(values, existing, { id, today }) {
   };
   if (tested) {
     restaurant.dateVisited = values.dateVisited || null;
-    restaurant.winesNotTested = values.winesNotTested;
-    restaurant.ratings = { ...values.ratings, vins: values.winesNotTested ? null : values.ratings.vins };
+    restaurant.winesNotTested = !values.unrated && values.winesNotTested;
+    restaurant.ratings = values.unrated ? null : { ...values.ratings, vins: values.winesNotTested ? null : values.ratings.vins };
   } else {
     restaurant.reason = values.reason.trim();
   }

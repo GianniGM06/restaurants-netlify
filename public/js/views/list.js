@@ -4,7 +4,8 @@ import { html, icon } from '../html.js';
 import { formatNote, formatDistance } from '../format.js';
 import { ratingOf } from '../rating.js';
 import { distanceTo } from '../geo.js';
-import { clothClass, plate } from '../plate.js';
+import { UNCLASSIFIED } from '../model.js';
+import { clothClass, hash, plate } from '../plate.js';
 
 /** Image de couverture : la photo si elle existe, l'assiette de l'adresse sinon (et dessous). */
 export function cover(r, rating) {
@@ -15,7 +16,7 @@ export function cover(r, rating) {
   </div>`;
 }
 
-export const metaLine = (r) => [r.type, r.priceRange, r.location].filter(Boolean).join(' · ');
+export const metaLine = (r) => [r.cuisine !== UNCLASSIFIED && r.cuisine, r.priceRange, r.area].filter(Boolean).join(' · ');
 
 /** Sans photo, la note se lit déjà dans l'assiette : le badge ne sert qu'aux fiches avec photo. */
 export function card(r, position) {
@@ -39,18 +40,29 @@ export function card(r, position) {
   </article>`;
 }
 
-export function favorites(restaurants) {
-  const best = restaurants
+/**
+ * Trois adresses à mettre en avant : les mieux notées. Quand plusieurs se
+ * disputent la dernière place, on ne prétend pas les départager : on en tire
+ * trois parmi elles, différentes chaque jour.
+ */
+export function pickFavorites(restaurants, day) {
+  const rated = restaurants
     .filter((r) => r.status === 'tested' && r.ratings)
-    .sort((a, b) => ratingOf(b) - ratingOf(a))
-    .slice(0, 3);
-  if (best.length < 3) return '';
-  return html`<h2 class="visually-hidden">Mes trois préférés</h2>
-    ${best.map((r) => html`<a href="#resto-${r.id}">
-      ${plate(r, ratingOf(r))}
-      <span>${r.name}<span class="visually-hidden">, ${formatNote(ratingOf(r))} sur 5</span></span>
-    </a>`)}`;
+    .sort((a, b) => ratingOf(b) - ratingOf(a));
+  if (rated.length < 3) return { picks: [], tied: false };
+  const cut = formatNote(ratingOf(rated[2]));
+  const group = rated.filter((r) => formatNote(ratingOf(r)) === cut);
+  const above = rated.filter((r) => ratingOf(r) > ratingOf(group[0]));
+  const missing = 3 - above.length;
+  const tied = group.length > missing;
+  if (tied) group.sort((a, b) => hash(day + a.id) - hash(day + b.id));
+  return { picks: [...above, ...group.slice(0, missing)], tied };
 }
+
+export const favorites = (picks) => html`${picks.map((r) => html`<a href="#resto-${r.id}">
+  ${plate(r, ratingOf(r))}
+  <span>${r.name}<span class="visually-hidden">, ${formatNote(ratingOf(r))} sur 5</span></span>
+</a>`)}`;
 
 export const skeleton = () => html`${Array.from({ length: 6 }, () => html`<div class="card skeleton" aria-hidden="true">
   <div class="cloth"></div><div class="card-text"><i></i><i></i></div></div>`)}`;

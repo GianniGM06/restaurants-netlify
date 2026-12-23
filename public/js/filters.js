@@ -22,15 +22,15 @@ export function applyFilters(restaurants, filters) {
   const minRating = filters.minRating || null;
 
   return restaurants.filter((r) => {
-    if (filters.cuisines.length > 0 && !filters.cuisines.includes(r.type)) return false;
+    if (filters.cuisines.length > 0 && !filters.cuisines.includes(r.cuisine ?? r.type)) return false;
     if (filters.prices.length > 0 && !filters.prices.includes(r.priceRange || '€€')) return false;
-    if (filters.locations.length > 0 && !filters.locations.includes(r.location)) return false;
+    if (filters.locations.length > 0 && !filters.locations.includes(r.area ?? r.location)) return false;
     if (minRating !== null) {
       const rating = ratingOf(r);
       if (rating === null || rating < minRating) return false;
     }
     if (words.length === 0) return true;
-    const haystack = normalize([r.name, r.type, r.location, r.address, r.comment, r.reason].filter(Boolean).join(' '));
+    const haystack = normalize([r.name, r.type, r.location, r.area, r.address, r.comment, r.reason].filter(Boolean).join(' '));
     return words.every((word) => haystack.includes(word));
   });
 }

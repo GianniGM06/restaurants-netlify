@@ -45,6 +45,10 @@ export class MapView {
         attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       }).addTo(this.#map);
       this.#layer = L.layerGroup().addTo(this.#map);
+      // De loin, les repères deviennent des points : à cent adresses, ils se cachaient
+      const setScale = () => element.classList.toggle('far', this.#map.getZoom() < 14);
+      this.#map.on('zoomend', setScale);
+      setScale();
     }
     this.#map.invalidateSize();
   }
@@ -58,7 +62,7 @@ export class MapView {
 
     for (const r of placed) {
       const rating = ratingOf(r);
-      const label = rating === null ? '' : formatNote(rating);
+      const label = rating === null ? (r.status === 'tested' ? '–' : '') : formatNote(rating);
       const km = distanceTo(position, r);
       const marker = L.marker(r.coordinates, {
         title: r.name,
@@ -97,7 +101,7 @@ export function nearList(restaurants, position) {
     const rating = ratingOf(r);
     const km = distanceTo(position, r);
     return html`<li><button type="button" data-focus="${r.id}">
-      <span class="dot ${r.status}">${rating !== null && formatNote(rating)}</span>
+      <span class="dot ${r.status}">${rating !== null ? formatNote(rating) : r.status === 'tested' && '–'}</span>
       <span class="near-text"><strong>${r.name}</strong><small>${metaLine(r)}</small></span>
       ${km !== null && html`<span class="km">${formatDistance(km)}</span>`}
     </button></li>`;

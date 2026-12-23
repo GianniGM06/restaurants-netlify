@@ -76,9 +76,10 @@ function validateRestaurant(r, status, { allowUnrated = false } = {}) {
   const dateVisited = normalizeDate(r.dateVisited);
   if (dateAdded === undefined || dateVisited === undefined) return { error: `Date invalide pour "${name}"` };
 
-  // Un restaurant testé sans notes n'a pas de sens dans le carnet : notes obligatoires
+  // Un testé est noté, ou explicitement « pas encore noté » (ratings: null).
+  // Des notes absentes trahissent un oubli du client : refusées.
   let ratings = null;
-  if (status === 'tested' && !(allowUnrated && r.ratings == null)) {
+  if (status === 'tested' && r.ratings !== null && !(allowUnrated && r.ratings === undefined)) {
     if (!r.ratings || typeof r.ratings !== 'object') {
       return { error: `Notes manquantes pour "${name}" (un restaurant testé doit être noté)` };
     }

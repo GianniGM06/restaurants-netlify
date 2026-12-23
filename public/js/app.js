@@ -4,11 +4,11 @@
 import * as api from './api.js';
 import { auth } from './auth.js';
 import { applyFilters, emptyFilters, hasActiveFilters, sortRestaurants, toggleValue } from './filters.js';
-import { fromApi } from './model.js';
+import { enrich, fromApi } from './model.js';
 import { plural, today } from './format.js';
 import { toast } from './toast.js';
 import { setupDialogs, confirmDialog } from './dialogs.js';
-import { card, emptyState, errorState, favorites, skeleton } from './views/list.js';
+import { card, emptyState, errorState, favorites, pickFavorites, skeleton } from './views/list.js';
 import { detailContent } from './views/detail.js';
 import { filterForm, quickChips } from './views/filters.js';
 import { openEditor } from './views/editor.js';
@@ -124,8 +124,9 @@ function renderHero() {
   if (!state.restaurants) $('hero-sub').textContent = state.error ? '' : 'J\'ouvre le carnet…';
   else if (wish) $('hero-sub').textContent = `${plural(count('wishlist'), 'adresse')} que j'aimerais essayer.`;
   else $('hero-sub').textContent = `${plural(count('tested'), 'adresse testée', 'adresses testées')}.`;
-  $('favorites').innerHTML = wish || !state.restaurants ? '' : String(favorites(state.restaurants));
-  if ($('favorites').children.length > 0) $('hero-sub').textContent += ' Mes préférées\u00a0:';
+  const { picks, tied } = pickFavorites(wish ? [] : state.restaurants || [], today());
+  $('favorites').innerHTML = String(favorites(picks));
+  if (picks.length > 0) $('hero-sub').textContent += tied ? ' Trois idées du jour\u00a0:' : ' Mes préférées\u00a0:';
 }
 
 async function renderMap(list) {
@@ -265,7 +266,7 @@ async function write(operation) {
 }
 
 function replaceLocal(restaurant) {
-  state.restaurants = [restaurant, ...state.restaurants.filter((r) => r.id !== restaurant.id)];
+  state.restaurants = [enrich(restaurant), ...state.restaurants.filter((r) => r.id !== restaurant.id)];
 }
 
 async function saveRestaurant(restaurant) {
@@ -285,7 +286,7 @@ function edit(existing, status) {
     save: saveRestaurant,
     onSaved(restaurant, { unplaced }) {
       const { hash } = window.location;
-      if (hash === `#resto-${restaurant.id}`) drawDetail(restaurant);
+      if (hash === `#resto-${restaurant.id}`) drawDetail(find(restaurant.id));
       else if (state.view !== 'map' && state.view !== restaurant.status) goTo(restaurant.status);
       render();
       toast(unplaced

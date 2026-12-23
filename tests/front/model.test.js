@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRestaurant, fromApi, mapsUrl, needsGeocoding } from '../../public/js/model.js';
+import { buildRestaurant, enrich, fromApi, mapsUrl, needsGeocoding } from '../../public/js/model.js';
 
 const values = {
   status: 'tested', name: ' Chez Test ', type: 'Bistrot', location: '11ème', address: '12 rue X',
@@ -71,5 +71,26 @@ describe('mapsUrl', () => {
     expect(mapsUrl({ name: 'A', googleMapsUrl: 'https://maps.app.goo.gl/x' })).toBe('https://maps.app.goo.gl/x');
     expect(mapsUrl({ name: 'Chez A', address: '1 rue B', googleMapsUrl: 'javascript:alert(1)' }))
       .toBe('https://www.google.com/maps/search/?api=1&query=Chez%20A%201%20rue%20B');
+  });
+});
+
+describe('enrich', () => {
+  it.each([
+    [{ location: 'Paris', address: '9 Rue de Crussol, 75011 Paris, France' }, '11ème arrondissement'],
+    [{ location: 'Paris', address: 'Le Rigodon, 10, Rue X, Paris 1er Arrondissement, Paris' }, '1er arrondissement'],
+    [{ location: 'Paris', address: '3 avenue Foch, 75116 Paris' }, '16ème arrondissement'],
+    [{ location: 'Paris', address: null }, 'Paris'],
+    [{ location: 'Marais', address: '1 rue Y, 75004 Paris' }, 'Marais'],
+  ])('%o donne %s', (r, area) => expect(enrich({ type: 'x', ...r }).area).toBe(area));
+
+  it('les cuisines posées à l\'import comptent comme à classer', () => {
+    expect(enrich({ type: 'restaurant' }).cuisine).toBe('à classer');
+    expect(enrich({ type: 'coréen' }).cuisine).toBe('coréen');
+  });
+});
+
+describe('noter plus tard', () => {
+  it('n\'invente pas de note', () => {
+    expect(buildRestaurant({ ...values, unrated: true }, null, context).ratings).toBeNull();
   });
 });

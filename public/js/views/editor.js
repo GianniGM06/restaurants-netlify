@@ -15,6 +15,8 @@ const DEFAULT_NOTE = 4;
 const MAX_PHOTOS = 10;
 
 function template(r, { title, status, suggestions }) {
+  // Une fiche importée sans note le reste tant qu'on ne la note pas vraiment
+  const existingUnrated = r.status === 'tested' && !r.ratings;
   const note = (key) => r.ratings?.[key] ?? DEFAULT_NOTE;
   const list = (id, values) => html`<datalist id="${id}">${values.map((v) => html`<option value="${v}"></option>`)}</datalist>`;
   const radio = (name, value, label, on, hint) => html`<label class="chip"><input type="radio" name="${name}" value="${value}"${on && html` checked`}>${label}${hint && html` <small>${hint}</small>`}</label>`;
@@ -42,9 +44,10 @@ function template(r, { title, status, suggestions }) {
 
       <section data-for="tested" class="rate">
         <div class="rate-head"><h3>Notes</h3><p><output id="final-note"></output> sur 5</p></div>
-        ${CRITERIA.map(({ key, label }) => html`<label class="slider"><span>${label}</span>
+        <label class="check"><input type="checkbox" name="unrated"${existingUnrated && html` checked`}> Noter plus tard</label>
+        ${CRITERIA.map(({ key, label }) => html`<label class="slider" data-rated><span>${label}</span>
           <input type="range" name="${key}" min="1" max="5" step="0.5" value="${note(key)}"><output data-note="${key}"></output></label>`)}
-        <label class="check"><input type="checkbox" name="winesNotTested"${r.winesNotTested && html` checked`}> Je n'ai pas goûté les vins</label>
+        <label class="check" data-rated><input type="checkbox" name="winesNotTested"${r.winesNotTested && html` checked`}> Je n'ai pas goûté les vins</label>
         <label class="field">Date de la visite<input type="date" name="dateVisited" max="${today()}" value="${(r.dateVisited || '').slice(0, 10)}"></label>
       </section>
       <label class="field" data-for="wishlist">Pourquoi y aller<textarea name="reason" rows="2" placeholder="Recommandé par un ami">${r.reason}</textarea></label>
@@ -100,6 +103,7 @@ export function openEditor(existing, { status, restaurants, save, onSaved }) {
   const values = () => ({
     ...Object.fromEntries(['status', 'name', 'type', 'location', 'address', 'priceRange', 'googleMapsUrl', 'comment', 'reason', 'dateVisited']
       .map((name) => [name, form.elements[name].value])),
+    unrated: form.unrated.checked,
     winesNotTested: form.winesNotTested.checked,
     ratings: Object.fromEntries(CRITERIA.map(({ key }) => [key, Number(form.elements[key].value)])),
     photos,
@@ -108,12 +112,13 @@ export function openEditor(existing, { status, restaurants, save, onSaved }) {
   const refresh = () => {
     const v = values();
     dialog.querySelectorAll('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== v.status; });
+    dialog.querySelectorAll('[data-rated]').forEach((el) => { el.hidden = v.unrated; });
     form.vins.disabled = v.winesNotTested;
     for (const { key } of CRITERIA) {
       const skipped = key === 'vins' && v.winesNotTested;
       dialog.querySelector(`[data-note="${key}"]`).textContent = skipped ? '–' : formatNote(v.ratings[key]);
     }
-    dialog.querySelector('#final-note').textContent = formatNote(calculateRating(v.ratings, v.winesNotTested));
+    dialog.querySelector('#final-note').textContent = v.unrated ? '–' : formatNote(calculateRating(v.ratings, v.winesNotTested));
   };
   const drawPhotos = () => {
     rows.innerHTML = photos.map(photoRow).join('');
