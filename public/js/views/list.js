@@ -6,12 +6,12 @@ import { ratingOf } from '../rating.js';
 import { distanceTo } from '../geo.js';
 import { UNCLASSIFIED } from '../model.js';
 
-export const metaLine = (r) => [r.cuisine !== UNCLASSIFIED && r.cuisine, formatArea(r.area), r.priceRange].filter(Boolean).join(' · ');
+export const metaLine = (r) => [r.cuisine !== UNCLASSIFIED && r.cuisine, formatArea(r.area), r.price].filter(Boolean).join(' · ');
 
 function note(r, rating) {
   if (r.status === 'wishlist') return null;
   return rating === null
-    ? html`<span class="visually-hidden">Pas encore noté</span>`
+    ? html`<span class="unrated">Pas encore noté</span>`
     : html`<span class="note">${formatNote(rating)}<span class="visually-hidden"> sur 5</span></span>`;
 }
 
@@ -35,11 +35,11 @@ export function card(r, position) {
 export const skeleton = () => html`${Array.from({ length: 8 }, () => html`<div class="card skeleton" aria-hidden="true">
   <i></i><i></i></div>`)}`;
 
-export function emptyState({ view, filtered, canEdit }) {
+export function emptyState({ view, filtered, searchOnly, canEdit }) {
   if (filtered) {
     return html`<div class="empty"><h2>Aucune adresse ne correspond</h2>
-      <p>Essaie avec moins de filtres ou un autre mot.</p>
-      <button type="button" class="btn primary" data-action="clear">Effacer les filtres</button></div>`;
+      <p>${searchOnly ? 'Essaie un autre mot.' : 'Essaie avec moins de filtres ou un autre mot.'}</p>
+      <button type="button" class="btn primary" data-action="clear">${searchOnly ? 'Effacer la recherche' : 'Effacer les filtres'}</button></div>`;
   }
   const wish = view === 'wishlist';
   return html`<div class="empty"><h2>${wish ? 'Pas encore d\'envie' : 'Pas encore d\'adresse testée'}</h2>

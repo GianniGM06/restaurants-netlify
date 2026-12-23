@@ -1,7 +1,7 @@
 /* Carte Leaflet, chargée seulement à la première ouverture. */
 
 import { html } from '../html.js';
-import { formatNote, formatDistance } from '../format.js';
+import { formatNote, formatDistance, plural } from '../format.js';
 import { ratingOf } from '../rating.js';
 import { distanceTo, mainArea } from '../geo.js';
 import { metaLine } from './list.js';
@@ -70,7 +70,7 @@ export class MapView {
         alt: r.name,
         icon: L.divIcon({ className: `pin ${r.status}`, html: `<span>${label}</span>`, iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -18] }),
       });
-      marker.bindPopup(String(html`<strong>${r.name}</strong><p>${metaLine(r)}${km !== null && ` · ${formatDistance(km)}`}</p><a href="#resto-${r.id}">Voir la fiche</a>`));
+      marker.bindPopup(String(html`<a class="pop" href="#resto-${r.id}"><span><strong>${r.name}</strong><small>${metaLine(r)}${km !== null && ` · ${formatDistance(km)}`}</small></span>${rating !== null && html`<b class="note">${formatNote(rating)}</b>`}</a>`), { closeButton: false });
       marker.addTo(this.#layer);
       this.#markers.set(r.id, marker);
     }
@@ -95,6 +95,12 @@ export class MapView {
     this.#map.setView(marker.getLatLng(), 16);
     marker.openPopup();
   }
+}
+
+/** Le compte des adresses affichées, qui sert aussi de légende aux repères. */
+export function mapKey(restaurants) {
+  const tested = restaurants.filter((r) => r.status === 'tested').length;
+  return html`<span class="key"></span>${plural(tested, 'testé')} <span class="key wishlist"></span>${plural(restaurants.length - tested, 'envie')}`;
 }
 
 export function nearList(restaurants, position) {

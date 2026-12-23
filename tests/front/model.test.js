@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRestaurant, enrich, fromApi, mapsUrl, needsGeocoding, shortAddress } from '../../public/js/model.js';
+import { buildRestaurant, enrich, fromApi, mapsUrl, needsGeocoding, prepare, shortAddress } from '../../public/js/model.js';
 
 const values = {
   status: 'tested', name: ' Chez Test ', type: 'Bistrot', location: '11ème', address: '12 rue X',
@@ -80,6 +80,14 @@ describe('mapsUrl', () => {
   });
 });
 
+describe('prepare', () => {
+  it('ne montre le prix que s\'il varie d\'une fiche à l\'autre', () => {
+    const prices = (list) => prepare(list.map((priceRange) => ({ priceRange, type: 'x' }))).map((r) => r.price);
+    expect(prices(['€€', '€€'])).toEqual([null, null]);
+    expect(prices(['€€', '€'])).toEqual(['€€', '€']);
+  });
+});
+
 describe('enrich', () => {
   it.each([
     [{ location: 'Paris', address: '9 Rue de Crussol, 75011 Paris, France' }, '11ème arrondissement'],
@@ -106,6 +114,6 @@ describe('shortAddress', () => {
     ['Chez Elie, 67, Rue Rambuteau, Quartier Saint-Merri, Paris 4e Arrondissement, Paris, Île-de-France', '67 Rue Rambuteau, Paris 4e'],
     ['Kei, Rue Coq Héron, Quartier Les Halles, Paris 1er Arrondissement, Paris, Île-de-France', 'Rue Coq Héron, Paris 1er'],
     ['Dimdan Maidan, 21, Rue de Turbigo, Bonne-Nouvelle, Paris 2e Arrondissement, Paris', '21 Rue de Turbigo, Paris 2e'],
-    ['9 Rue de Crussol, 75011 Paris, France', '9 Rue de Crussol, 75011 Paris, France'],
+    ['9 Rue de Crussol, 75011 Paris, France', '9 Rue de Crussol, 75011 Paris'],
   ])('%s', (address, expected) => expect(shortAddress({ address })).toBe(expected));
 });

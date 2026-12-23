@@ -10,7 +10,7 @@
   <meta property="og:type" content="website">
   <!-- Carnet personnel : pas d'indexation par les moteurs de recherche -->
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#0a1912">
+  <meta name="theme-color" content="#0c1d15">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -41,6 +41,14 @@
     <div class="title">
       <h1 id="title">Testés</h1>
       <p id="count" role="status"></p>
+      <label class="sort" id="sort-field"><span class="visually-hidden">Trier par</span>
+        <select id="sort">
+          <option value="rating">Mieux notés</option>
+          <option value="recent">Plus récents</option>
+          <option value="distance">Près de moi</option>
+          <option value="name">De A à Z</option>
+        </select>
+      </label>
     </div>
     <p class="notice" id="notice" role="status" hidden></p>
 
@@ -49,30 +57,22 @@
         <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#search"/></svg>
         <input type="search" id="search" placeholder="Nom, cuisine, quartier" aria-label="Rechercher un resto" autocomplete="off" enterkeyhint="search">
       </div>
-      <div class="controls">
-        <div class="chips" id="chips"></div>
-        <label class="sort"><span class="visually-hidden">Trier par</span>
-          <select id="sort">
-            <option value="recent">Plus récents</option>
-            <option value="rating">Mieux notés</option>
-            <option value="distance">Près de moi</option>
-            <option value="name">De A à Z</option>
-          </select>
-        </label>
-      </div>
+      <button type="button" class="chip" id="filters-btn"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#sliders-horizontal"/></svg><span>Filtres</span><b id="filters-count" hidden></b></button>
+      <div class="chips" id="chips"></div>
     </div>
 
+    <button type="button" class="btn primary" id="complete-btn" hidden></button>
     <div class="grid" id="grid"></div>
 
     <section class="map-view" id="map-view" aria-label="Carte des adresses" hidden>
-      <div class="map" id="map"></div>
+      <div class="map-frame">
+        <div class="map" id="map"></div>
+        <button type="button" class="btn" id="locate-btn"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#locate-fixed"/></svg>Près de moi</button>
+      </div>
       <div class="map-side">
         <form class="around" id="around-form">
           <label for="around">Autour de</label>
-          <div class="around-row">
-            <input type="search" id="around" placeholder="Une adresse, un quartier" autocomplete="off" enterkeyhint="search">
-            <button type="button" class="icon-btn solid" id="locate-btn" aria-label="Utiliser ma position"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#locate-fixed"/></svg></button>
-          </div>
+          <input type="search" id="around" placeholder="Une adresse, un quartier" autocomplete="off" enterkeyhint="search">
         </form>
         <ol class="near" id="near"></ol>
         <p class="muted" id="unplaced" hidden></p>

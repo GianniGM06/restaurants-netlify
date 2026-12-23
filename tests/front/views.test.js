@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { card, emptyState } from '../../public/js/views/list.js';
 import { detailContent } from '../../public/js/views/detail.js';
-import { quickChips } from '../../public/js/views/filters.js';
+import { filterForm, quickChips } from '../../public/js/views/filters.js';
 import { html } from '../../public/js/html.js';
 
 const evil = '<img src=x onerror=alert(1)>"\'';
@@ -73,6 +73,13 @@ describe('cartes et fiche', () => {
     expect(out).toContain('Retirer le filtre Paris 11e');
     expect(out).toContain('Retirer le filtre 4 et plus');
     expect(String(quickChips(filters, 'wishlist'))).not.toContain('4 et plus');
+  });
+
+  it('le panneau cache au lecteur ce qui ne sert qu\'au propriétaire', () => {
+    const list = [{ ...base, cuisine: 'à classer', price: null }];
+    const form = (canEdit) => String(filterForm({ cuisines: [], prices: [], locations: [], gaps: [] }, list, { view: 'tested', canEdit }));
+    expect(form(false)).not.toMatch(/à classer|À compléter|Prix/);
+    expect(form(true)).toContain('Sans cuisine');
   });
 
   it('état vide : le bouton d\'ajout n\'apparaît que pour le propriétaire', () => {

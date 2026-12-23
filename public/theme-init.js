@@ -5,6 +5,6 @@ window.applyTheme = function (theme) {
   var light = theme === 'light';
   document.documentElement.dataset.theme = light ? 'light' : 'dark';
   // Couleur de la barre du navigateur : la même que --bg dans styles.css
-  document.querySelector('meta[name="theme-color"]').content = light ? '#f3f6f0' : '#0a1912';
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f4f1e8' : '#0c1d15';
 };
 window.applyTheme(localStorage.getItem('theme'));

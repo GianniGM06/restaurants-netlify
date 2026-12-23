@@ -111,6 +111,7 @@ SELECT
     r.longitude,
     r.price_range,
     r.photo_url,
+    r.google_maps_url,
     r.comment,
     r.status,
     r.reason,

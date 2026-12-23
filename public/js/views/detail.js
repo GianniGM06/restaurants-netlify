@@ -16,7 +16,7 @@ function gallery(r) {
       <div class="slides" tabindex="0" role="group" aria-label="Photos de ${r.name}">
         ${photos.map((p, i) => html`<figure>
           <img src="${p.url}" alt="${p.comment || `${r.name}, photo ${i + 1}`}" decoding="async">
-          ${p.comment && html`<figcaption>${p.comment}</figcaption>`}
+          ${(p.comment || photos.length > 1) && html`<figcaption>${photos.length > 1 && html`<span>${i + 1}/${photos.length}</span> `}${p.comment}</figcaption>`}
         </figure>`)}
       </div>
     </div>
@@ -70,5 +70,6 @@ export function detailContent(r, { canEdit, position }) {
         <button type="button" class="btn" data-action="edit">${icon('pencil')}Modifier</button>
         <button type="button" class="btn danger-text" data-action="delete">${icon('trash-2')}Supprimer</button>
       </div>`}
+      ${rating !== null && html`<button type="button" class="link how" data-action="about">Comment je note</button>`}
     </div>`;
 }

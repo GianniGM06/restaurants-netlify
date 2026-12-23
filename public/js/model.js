@@ -20,7 +20,7 @@ export function parisDistrict(address) {
 export function shortAddress(r) {
   const parts = r.address.split(',').map((part) => part.trim()).filter(Boolean);
   const quarter = parts.findIndex((part, i) => i > 0 && /arrondissement$/i.test(part));
-  if (quarter === -1) return r.address;
+  if (quarter === -1) return r.address.replace(/, France$/, '');
   const street = parts.slice(1, quarter).filter((part) => !/^quartier /i.test(part));
   if (street.length === 0) return r.address;
   // Le quartier est parfois écrit sans son préfixe (« Bonne-Nouvelle ») : il suit toujours la rue
@@ -38,6 +38,23 @@ export function enrich(r) {
   };
 }
 
+/**
+ * Prépare la liste entière. Tant que toutes les fiches ont le même prix, c'est la
+ * valeur par défaut : `price` reste vide et ne s'affiche pas.
+ */
+export function prepare(restaurants) {
+  const varied = new Set(restaurants.map((r) => r.priceRange || '€€')).size > 1;
+  return restaurants.map((r) => ({ ...enrich(r), price: varied ? r.priceRange : null }));
+}
+
+/** Ce qui manque à une fiche, pour la passer en revue (propriétaire). */
+export const GAPS = [
+  { key: 'cuisine', label: 'Sans cuisine', missing: (r) => r.cuisine === UNCLASSIFIED },
+  { key: 'note', label: 'Sans note', missing: (r) => r.status === 'tested' && !r.ratings },
+  { key: 'address', label: 'Sans adresse', missing: (r) => !r.address },
+  { key: 'photo', label: 'Sans photo', missing: (r) => r.photos.length === 0 },
+];
+
 /** Aplatit la réponse de l'API : chaque fiche porte son statut et une seule galerie. */
 export function fromApi(json) {
   const adopt = (status) => (r) => {
@@ -48,12 +65,12 @@ export function fromApi(json) {
     } else if (r.photo) {
       photos.sort((a, b) => (b.url === r.photo) - (a.url === r.photo));
     }
-    return enrich({ ...r, id: String(r.id), status, photo: null, photos });
+    return { ...r, id: String(r.id), status, photo: null, photos };
   };
-  return [
+  return prepare([
     ...(json.tested || []).map(adopt('tested')),
     ...(json.wishlist || []).map(adopt('wishlist')),
-  ];
+  ]);
 }
 
 /**

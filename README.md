@@ -58,13 +58,17 @@ Depuis une fiche ou le formulaire, une fois connecté : « Ajouter des photos »
 - Retirer une photo d'une fiche ne l'efface pas de cet espace.
 - La sauvegarde JSON contient l'adresse des photos, pas les images.
 
+## Compléter les fiches
+
+Une fois connecté : Filtres, « À compléter », puis « Compléter à la suite ». Chaque fiche enregistrée ouvre la suivante.
+
 ## Se connecter pour modifier
 
 Menu, puis « Connexion de Gianni ». Il faut un [token GitHub](https://github.com/settings/personal-access-tokens/new) **sans aucune permission** : il sert seulement à prouver l'identité.
 
 ## Sauvegarder et restaurer
 
-Menu, puis « Télécharger une sauvegarde ». Pour restaurer, le fichier se renvoie tel quel. **Tout ce qui n'est pas dedans est supprimé.**
+Chaque lundi, une copie part dans Netlify Blobs (espace `sauvegardes`, douze semaines gardées), téléchargeable depuis le tableau de bord Netlify. À la demande : menu, puis « Télécharger une sauvegarde ». Pour restaurer, le fichier se renvoie tel quel. **Tout ce qui n'est pas dedans est supprimé.**
 
 ```sh
 curl -X POST https://gianni-resto.netlify.app/api/save-restaurants \

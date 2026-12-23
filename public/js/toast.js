@@ -24,5 +24,5 @@ export function toast(message, { type = 'info', duration = 4000, action } = {}) 
 // La zone suit : une fenêtre qui se ferme ne doit pas emporter ses messages
 document.addEventListener('close', (e) => {
   const zone = document.getElementById('toasts');
-  if (e.target.contains(zone)) document.body.append(zone);
+  if (!e.target.open && e.target.contains(zone)) document.body.append(zone);
 }, true);

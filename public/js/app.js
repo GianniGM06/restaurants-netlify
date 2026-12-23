@@ -3,8 +3,8 @@
 
 import * as api from './api.js';
 import { auth } from './auth.js';
-import { applyFilters, emptyFilters, hasActiveFilters, sortRestaurants, toggleValue } from './filters.js';
-import { enrich, fromApi } from './model.js';
+import { applyFilters, countActiveFilters, emptyFilters, hasActiveFilters, sortRestaurants, toggleValue } from './filters.js';
+import { fromApi, prepare } from './model.js';
 import { plural, today } from './format.js';
 import { toast } from './toast.js';
 import { setupDialogs, confirmDialog } from './dialogs.js';
@@ -12,7 +12,7 @@ import { card, emptyState, errorState, skeleton } from './views/list.js';
 import { detailContent } from './views/detail.js';
 import { filterForm, quickChips } from './views/filters.js';
 import { openEditor } from './views/editor.js';
-import { MapView, nearList } from './views/map.js';
+import { MapView, mapKey, nearList } from './views/map.js';
 import { MAX_PHOTOS, sendPhotos } from './photos.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +26,8 @@ const state = {
   raw: null, // dernière réponse de l'API, pour l'export
   view: 'tested',
   filters: emptyFilters(),
-  sort: 'recent',
+  sort: null, // null = le tri habituel de la vue
+  queue: [], // fiches à compléter à la suite
   position: null,
   canEdit: false,
   error: null,
@@ -72,12 +73,18 @@ function loadCache() {
 
 const find = (id) => state.restaurants?.find((r) => r.id === id);
 
+/** Tri en cours : les testés s'ouvrent sur les mieux notés, une envie n'a pas de note. */
+function currentSort() {
+  const sort = state.sort || (state.view === 'tested' ? 'rating' : 'recent');
+  return sort === 'rating' && state.view === 'wishlist' ? 'recent' : sort;
+}
+
 /** Fiches de la vue en cours. La note minimale n'a pas de sens pour les envies. */
 function visible() {
   const wish = state.view === 'wishlist';
   const pool = state.view === 'map' ? state.restaurants : state.restaurants.filter((r) => r.status === state.view);
   const filters = wish ? { ...state.filters, minRating: null } : state.filters;
-  return { pool, filters, list: sortRestaurants(applyFilters(pool, filters), state.sort, state.position) };
+  return { pool, filters, list: sortRestaurants(applyFilters(pool, filters), currentSort(), state.position) };
 }
 
 /* ===== Affichage ===== */
@@ -97,6 +104,7 @@ function render() {
   const ready = restaurants !== null;
   $('toolbar').hidden = !ready;
   $('grid').hidden = view === 'map' && ready;
+  $('sort-field').hidden = !ready || view === 'map';
   $('map-view').hidden = view !== 'map' || !ready;
   $('title').textContent = TITLES[view];
 
@@ -107,14 +115,21 @@ function render() {
   }
 
   const { pool, filters, list } = visible();
+  const active = countActiveFilters(filters);
   $('chips').innerHTML = String(quickChips(filters, view));
-  $('sort').value = state.sort;
-  $('count').textContent = plural(list.length, 'adresse');
+  $('chips').hidden = active === 0;
+  $('filters-count').hidden = active === 0;
+  $('filters-count').textContent = active;
+  $('sort').value = currentSort();
+  $('sort').querySelector('[value="rating"]').disabled = view === 'wishlist';
+  $('complete-btn').hidden = !state.canEdit || filters.gaps.length === 0 || list.length === 0;
+  $('complete-btn').textContent = `Compléter ${plural(list.length, 'fiche')} à la suite`;
+  $('count').innerHTML = view === 'map' ? String(mapKey(list)) : plural(list.length, 'adresse');
   if (view === 'map') renderMap(list);
   else {
     $('grid').innerHTML = list.length > 0
       ? list.map((r) => card(r, state.position)).join('')
-      : String(emptyState({ view, filtered: hasActiveFilters(filters), canEdit: state.canEdit }));
+      : String(emptyState({ view, filtered: hasActiveFilters(filters), searchOnly: active === 0, canEdit: state.canEdit }));
   }
 }
 
@@ -232,7 +247,7 @@ async function searchAround(event) {
   const query = $('around').value.trim();
   if (!query) {
     state.position = null;
-    if (state.sort === 'distance') state.sort = 'recent';
+    if (state.sort === 'distance') state.sort = null;
     return render();
   }
   const position = await api.geocodeAddress(query);
@@ -258,7 +273,7 @@ async function write(operation) {
 }
 
 function replaceLocal(restaurant) {
-  state.restaurants = [enrich(restaurant), ...state.restaurants.filter((r) => r.id !== restaurant.id)];
+  state.restaurants = prepare([restaurant, ...state.restaurants.filter((r) => r.id !== restaurant.id)]);
 }
 
 async function saveRestaurant(restaurant) {
@@ -271,13 +286,15 @@ async function refreshSilently() {
   if (await load()) render();
 }
 
-function edit(existing, status) {
+function edit(existing, status, series = {}) {
   openEditor(existing, {
+    ...series,
     status,
     restaurants: state.restaurants,
     save: saveRestaurant,
     send: (files, onProgress) => sendPhotos(files, auth.token, onProgress),
     onSaved(restaurant, { unplaced }) {
+      if (!existing) state.sort = 'recent'; // une adresse ajoutée se voit tout de suite
       const { hash } = window.location;
       if (hash === `#resto-${restaurant.id}`) drawDetail(find(restaurant.id));
       else if (state.view !== 'map' && state.view !== restaurant.status) goTo(restaurant.status);
@@ -285,9 +302,19 @@ function edit(existing, status) {
       toast(unplaced
         ? `${restaurant.name} est enregistré, mais son adresse est introuvable sur la carte.`
         : `${restaurant.name} est enregistré.`, { type: unplaced ? 'info' : 'success' });
-      refreshSilently();
+      if (state.queue.length > 0) completeNext();
+      else refreshSilently();
     },
   });
+}
+
+const GAP_FIELDS = { cuisine: 'type', note: 'unrated', address: 'address', photo: 'photos' };
+
+/** Ouvre la fiche suivante de la file. Fermer le formulaire arrête la série. */
+function completeNext() {
+  const restaurant = find(state.queue.shift());
+  if (restaurant) edit(restaurant, restaurant.status, { remaining: state.queue.length, onSkip: completeNext, focus: GAP_FIELDS[state.filters.gaps[0]] });
+  else render();
 }
 
 /** Photos choisies depuis la fiche : envoyées puis enregistrées, sans passer par le formulaire. */
@@ -456,6 +483,7 @@ async function share(restaurant) {
 }
 
 const DETAIL_ACTIONS = {
+  about: () => $('about').showModal(),
   map(r) {
     pendingFocus = r.id;
     state.filters = emptyFilters();
@@ -505,15 +533,11 @@ function setup() {
   $('chips').addEventListener('click', (e) => {
     const button = e.target.closest('button');
     if (!button) return;
-    if (button.dataset.open) {
-      drawFilterPanel();
-      $('filters').showModal();
-    } else {
-      setFilter(button.dataset.field, button.dataset.value);
-      // La pastille a disparu avec son filtre : le focus revient au bouton voisin
-      document.querySelector('#chips [data-open]').focus();
-    }
+    setFilter(button.dataset.field, button.dataset.value);
+    $('filters-btn').focus(); // la pastille a disparu avec son filtre
   });
+  $('filters-btn').addEventListener('click', () => { drawFilterPanel(); $('filters').showModal(); });
+  $('complete-btn').addEventListener('click', () => { state.queue = visible().list.map((r) => r.id); completeNext(); });
 
   $('filters-form').addEventListener('change', (e) => {
     const { name, value } = e.target;
@@ -545,6 +569,8 @@ function setup() {
     const restaurant = find($('detail').dataset.id);
     if (action && restaurant) DETAIL_ACTIONS[action](restaurant);
   });
+
+  $('editor').addEventListener('close', () => { if (!$('editor').open) state.queue = []; });
 
   $('add-btn').addEventListener('click', () => edit(null, state.view === 'wishlist' ? 'wishlist' : 'tested'));
   $('theme-btn').addEventListener('click', toggleTheme);

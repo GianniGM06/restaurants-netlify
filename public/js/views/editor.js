@@ -14,7 +14,7 @@ import { MAX_PHOTOS } from '../photos.js';
 const PRICES = [['€', 'moins de 20 €'], ['€€', '20 à 40 €'], ['€€€', '40 à 80 €'], ['€€€€', 'plus de 80 €']];
 const DEFAULT_NOTE = 4;
 
-function template(r, { title, status, suggestions }) {
+function template(r, { title, status, suggestions, remaining }) {
   // Une fiche importée sans note le reste tant qu'on ne la note pas vraiment
   const existingUnrated = r.status === 'tested' && !r.ratings;
   const note = (key) => r.ratings?.[key] ?? DEFAULT_NOTE;
@@ -33,10 +33,10 @@ function template(r, { title, status, suggestions }) {
       <label class="field">Nom<input name="name" required maxlength="255" value="${r.name}"></label>
       <div class="pair">
         <label class="field">Cuisine<input name="type" required maxlength="100" list="types" autocomplete="off" autocapitalize="none" value="${r.type}"></label>
-        <label class="field">Lieu<input name="location" required maxlength="255" list="places" autocomplete="off" placeholder="11ème arrondissement" value="${r.location}"></label>
+        <label class="field">Quartier<input name="location" required maxlength="255" list="places" autocomplete="off" placeholder="Paris 11e" value="${r.location}"></label>
       </div>
       ${list('types', suggestions.types)}${list('places', suggestions.places)}
-      <fieldset><legend>Prix par personne</legend><div class="wrap">
+      <fieldset><legend>Prix par personne</legend><div class="wrap prices">
         ${PRICES.map(([value, hint]) => radio('priceRange', value, value, (r.priceRange || '€€') === value, hint))}
       </div></fieldset>
       <label class="field">Adresse<input name="address" autocomplete="off" placeholder="12 rue Oberkampf, Paris" value="${r.address}"><small>Sert à placer le resto sur la carte.</small></label>
@@ -63,7 +63,8 @@ function template(r, { title, status, suggestions }) {
       <p class="form-error" id="editor-error" role="alert" hidden></p>
     </form>
     <div class="sheet-foot">
-      <button type="button" class="btn" data-close>Annuler</button>
+      <button type="button" class="btn" data-close>${remaining === undefined ? 'Annuler' : 'Arrêter'}</button>
+      ${remaining > 0 && html`<button type="button" class="btn" id="editor-skip">Passer</button>`}
       <button type="submit" class="btn primary" form="editor-form" id="editor-save">Enregistrer</button>
     </div>`;
 }
@@ -81,13 +82,15 @@ const photoRow = (p, i) => html`<div class="photo-row" data-index="${i}">
 
 /**
  * @param {object|null} existing fiche modifiée, null pour un ajout
- * @param {{ status: string, restaurants: object[], save: (r: object) => Promise<void>, send: (files: File[], onProgress: (text: string) => void) => Promise<{ uploaded: object[], error: Error|null }>, onSaved: (r: object, info: { unplaced: boolean }) => void }} options
+ * @param {{ status: string, restaurants: object[], save: (r: object) => Promise<void>, send: (files: File[], onProgress: (text: string) => void) => Promise<{ uploaded: object[], error: Error|null }>, onSaved: (r: object, info: { unplaced: boolean }) => void, remaining?: number, onSkip?: () => void, focus?: string }} options
+ *   remaining, onSkip, focus : fiches complétées à la suite
  */
-export function openEditor(existing, { status, restaurants, save, send, onSaved }) {
+export function openEditor(existing, { status, restaurants, save, send, onSaved, remaining, onSkip, focus }) {
   const dialog = document.getElementById('editor');
   const becomesTested = existing?.status === 'wishlist' && status === 'tested';
   dialog.innerHTML = template(existing || {}, {
     status,
+    remaining,
     title: becomesTested ? `Alors, ${existing.name} ?` : existing ? `Modifier ${existing.name}` : 'Ajouter un resto',
     suggestions: {
       types: facet(restaurants, 'type').map((f) => f.value),
@@ -207,16 +210,26 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved 
   drawPhotos();
   refresh();
   const initial = JSON.stringify(values());
-  dialog.oncancel = (e) => {
-    if (e.target !== dialog || JSON.stringify(values()) === initial) return;
+  const changed = () => JSON.stringify(values()) !== initial;
+  const confirmLeave = () => confirmDialog({
+    title: 'Abandonner ta saisie ?',
+    text: 'Ce que tu as écrit n\'est pas enregistré.',
+    action: 'Abandonner',
+  });
+  dialog.oncancel = async (e) => {
+    if (e.target !== dialog || !changed()) return;
     e.preventDefault();
-    confirmDialog({
-      title: 'Abandonner ta saisie ?',
-      text: 'Ce que tu as écrit n\'est pas enregistré.',
-      action: 'Abandonner',
-    }).then((leave) => { if (leave) dialog.close(); });
+    if (await confirmLeave()) dialog.close();
   };
+  dialog.querySelector('#editor-skip')?.addEventListener('click', async () => {
+    if (changed() && !await confirmLeave()) return;
+    dialog.close();
+    onSkip();
+  });
   dialog.showModal();
-  dialog.querySelector('.sheet-body').scrollTop = 0;
+  dialog.scrollTop = 0;
   if (!existing) form.elements.name.focus();
+  const field = focus === 'photos' ? dialog.querySelector('#photo-files') : form.elements[focus];
+  field?.focus();
+  if (focus === 'type') field.select(); // « à classer » s'efface en tapant
 }

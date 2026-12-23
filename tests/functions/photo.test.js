@@ -1,29 +1,14 @@
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { BlobsServer } from '@netlify/blobs/server';
+import { startBlobs } from './blobs.js';
 import handler from '../../netlify/functions/photo.mjs';
 
-/* Le vrai client Blobs, contre le serveur local fourni par Netlify. */
 const realFetch = globalThis.fetch;
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
-let server;
-let directory;
+let stop;
 let login = 'GianniGM06';
 
-beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'photos-'));
-  server = new BlobsServer({ directory, token: 'local' });
-  const { port } = await server.start();
-  const edgeURL = `http://localhost:${port}`;
-  vi.stubEnv('NETLIFY_BLOBS_CONTEXT', Buffer.from(JSON.stringify({ edgeURL, uncachedEdgeURL: edgeURL, token: 'local', siteID: 'test' })).toString('base64'));
-});
-afterAll(async () => {
-  vi.unstubAllEnvs();
-  await server.stop();
-  await rm(directory, { recursive: true });
-});
+beforeAll(async () => { stop = await startBlobs(); });
+afterAll(() => stop());
 beforeEach(() => {
   login = 'GianniGM06';
   vi.stubGlobal('fetch', (url, options) => (String(url).startsWith('https://api.github.com')

@@ -13,6 +13,17 @@ const restaurants = [
 
 // ===== applyFilters =====
 
+describe('fiches à compléter', () => {
+  const list = [
+    { id: 1, status: 'tested', cuisine: 'à classer', address: 'x', photos: [{}], ratings: null },
+    { id: 2, status: 'wishlist', cuisine: 'grec', address: '', photos: [{}] },
+    { id: 3, status: 'tested', cuisine: 'grec', address: 'x', photos: [], ratings: { plats: 4, vins: 4, accueil: 4, lieu: 4 } },
+  ];
+  it.each([[['cuisine'], [1]], [['note'], [1]], [['address'], [2]], [['photo'], [3]], [['address', 'photo'], [2, 3]]])('%o', (gaps, ids) => {
+    expect(applyFilters(list, { ...emptyFilters(), gaps }).map((r) => r.id)).toEqual(ids);
+  });
+});
+
 describe('applyFilters', () => {
   it('retourne tout si les filtres sont vides', () => {
     expect(applyFilters(restaurants, emptyFilters())).toHaveLength(5);

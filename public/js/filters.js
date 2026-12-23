@@ -2,9 +2,10 @@
 
 import { ratingOf } from './rating.js';
 import { distanceTo } from './geo.js';
+import { GAPS } from './model.js';
 
 /**
- * @typedef {{ cuisines: string[], prices: string[], locations: string[], query?: string, minRating?: number|null }} Filters
+ * @typedef {{ cuisines: string[], prices: string[], locations: string[], gaps?: string[], query?: string, minRating?: number|null }} Filters
  */
 
 /** Minuscules sans accents : « thai » trouve « Thaï ». */
@@ -20,11 +21,13 @@ export function normalize(value) {
 export function applyFilters(restaurants, filters) {
   const words = normalize(filters.query).split(/\s+/).filter(Boolean);
   const minRating = filters.minRating || null;
+  const gaps = GAPS.filter(({ key }) => filters.gaps?.includes(key));
 
   return restaurants.filter((r) => {
     if (filters.cuisines.length > 0 && !filters.cuisines.includes(r.cuisine ?? r.type)) return false;
     if (filters.prices.length > 0 && !filters.prices.includes(r.priceRange || '€€')) return false;
     if (filters.locations.length > 0 && !filters.locations.includes(r.area ?? r.location)) return false;
+    if (gaps.length > 0 && !gaps.some(({ missing }) => missing(r))) return false;
     if (minRating !== null) {
       const rating = ratingOf(r);
       if (rating === null || rating < minRating) return false;
@@ -42,7 +45,7 @@ export function toggleValue(list, value) {
 
 /** Nombre de critères actifs, recherche exclue (elle est visible dans son champ). */
 export function countActiveFilters(filters) {
-  return filters.cuisines.length + filters.prices.length + filters.locations.length + (filters.minRating ? 1 : 0);
+  return filters.cuisines.length + filters.prices.length + filters.locations.length + (filters.gaps?.length || 0) + (filters.minRating ? 1 : 0);
 }
 
 export function hasActiveFilters(filters) {
@@ -51,7 +54,7 @@ export function hasActiveFilters(filters) {
 
 /** @returns {Filters} */
 export function emptyFilters() {
-  return { cuisines: [], prices: [], locations: [], query: '', minRating: null };
+  return { cuisines: [], prices: [], locations: [], gaps: [], query: '', minRating: null };
 }
 
 /** Valeurs d'un champ avec leur nombre de fiches, les plus fréquentes d'abord. */
@@ -67,7 +70,7 @@ export function facet(restaurants, field) {
 
 /**
  * Trie (nouveau tableau). 'recent' : date d'ajout décroissante ; 'rating' : note
- * décroissante, non-notés en fin ; 'name' : A→Z ; 'distance' : depuis `position`,
+ * décroissante, non-notés en fin, et à égalité les fiches avec photo ; 'name' : A→Z ; 'distance' : depuis `position`,
  * non-situés en fin, et retombe sur 'recent' sans position.
  */
 export function sortRestaurants(restaurants, sortKey = 'recent', position = null) {
@@ -77,7 +80,8 @@ export function sortRestaurants(restaurants, sortKey = 'recent', position = null
 
   const comparators = {
     recent,
-    rating: (a, b) => (ratingOf(b) ?? -1) - (ratingOf(a) ?? -1) || recent(a, b),
+    rating: (a, b) => (ratingOf(b) ?? -1) - (ratingOf(a) ?? -1)
+      || (b.photos?.length > 0) - (a.photos?.length > 0) || recent(a, b),
     name: (a, b) => (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' }),
     distance: (a, b) => {
       const da = distanceTo(position, a) ?? Infinity;
