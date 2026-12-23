@@ -19,6 +19,7 @@ En ligne : https://gianni-resto.netlify.app
 | `public/js/favorites.js` | Aspects des coups de cœur et leur affichage |
 | `public/js/model.js`, `filters.js`, `geo.js` | Logique pure, testée |
 | `public/js/html.js` | Gabarits `` html`…` `` : tout ce qui est interpolé est échappé |
+| `netlify/functions/telegram.mjs`, `lib/nearby.mjs` | Bot Telegram, et choix des restos autour d'un point |
 | `netlify/functions/lib/` | Connexion, transactions, authentification, validation |
 
 | Endpoint | Accès | Rôle |
@@ -27,6 +28,8 @@ En ligne : https://gianni-resto.netlify.app
 | `GET /api/photo?id=` | public | Une photo du carnet |
 | `POST /api/import-photo` | token | Copie la photo Google Maps d'une fiche sans photo |
 | `POST /api/photo` | token | Enregistre une photo JPEG, rend son adresse |
+| `POST /api/telegram` | Telegram | Messages reçus par le bot |
+| `GET /api/telegram` | public | Relie le bot au site, sans effet s'il l'est déjà |
 | `GET /api/session` | token | Vérifie que le token peut modifier |
 | `POST /api/upsert-restaurant` | token | Crée ou modifie une fiche |
 | `POST /api/save-favorites` | token | Pose ou retire un coup de cœur |
@@ -54,6 +57,7 @@ DATABASE_URL=postgres://…
 | --- | --- | --- |
 | `NETLIFY_DATABASE_URL` ou `DATABASE_URL` | Connexion Neon | aucune, obligatoire |
 | `ALLOWED_GITHUB_USERS` | Comptes GitHub autorisés à modifier, séparés par des virgules | `giannigm06` |
+| `TELEGRAM_BOT_TOKEN` | Token du bot donné par BotFather. Secret | aucune, le bot est éteint sans elle |
 
 ## Top 5 et coups de cœur
 
@@ -86,6 +90,16 @@ Une fois connecté : menu, « Récupérer les photos Google Maps ». L'appli dem
 3. Supprimer la clé dans Google Cloud une fois la copie finie.
 
 Les conditions de Google n'autorisent pas à conserver ces photos, et elles appartiennent à leurs auteurs. Pour en retirer une : « Modifier », puis l'enlever de la fiche.
+
+## Le bot Telegram
+
+On lui envoie sa position (ou on écrit un quartier de Paris), on choisit une cuisine ou « Peu importe », il propose trois restos : photo, commentaire, lien vers la fiche et vers Google Maps.
+
+- Il cherche à 3 km, et jusqu'à 30 km s'il y a moins de trois adresses. À moins de 500 m d'écart, un resto testé passe devant une envie.
+- La position n'est pas enregistrée : elle voyage dans les boutons de la conversation. Un quartier écrit est envoyé à OpenStreetMap pour être situé.
+- N'importe qui peut lui écrire, comme n'importe qui peut lire le carnet.
+
+Mise en route : créer un bot avec [BotFather](https://t.me/BotFather), mettre son token dans `TELEGRAM_BOT_TOKEN` chez Netlify, mettre en ligne, puis ouvrir une fois `/api/telegram`. Changer de token demande de refaire les trois dernières étapes.
 
 ## Compléter les fiches
 
