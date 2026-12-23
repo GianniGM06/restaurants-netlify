@@ -1,11 +1,15 @@
 # Suite
 
-Ce qui reste après la refonte de décembre 2026, par ordre d'intérêt. L'historique des lots précédents est dans git.
+Ce qui reste, par ordre d'intérêt, d'après l'audit des fonctionnalités du 23 décembre 2026. L'historique est dans git.
 
-1. **Compléter les fiches importées.** Les cuisines sont classées. Restent, au 23 décembre 2026 : le top 5 et les coups de cœur à poser, des adresses manquantes, et toutes les fiches à €€. La vue « À compléter » les passe en revue.
-2. **Ménage des photos.** Effacer de Netlify Blobs celles qu'aucune fiche n'utilise plus, et les inclure dans la sauvegarde.
-3. **Connexion en un geste.** Remplacer le token à coller par « Se connecter avec GitHub » (OAuth) ou une clé d'accès.
-4. **Plusieurs visites par resto.** Garder la date et le commentaire de chaque visite au lieu de remplacer les derniers.
-5. **Lecture hors ligne complète.** Service worker, pour ouvrir l'appli sans réseau (les données de la dernière visite sont déjà gardées).
+1. **Ajouter une envie en collant un lien Google Maps.** Essayer d'abord sur une dizaine de vrais liens courts : si moins de huit donnent le nom et l'adresse, renoncer.
+2. **Compléter les fiches.** Le top 5 et les coups de cœur, 35 restos testés sans commentaire, 16 fiches sans adresse, toutes à €€.
+3. **Copie automatique avant une restauration.** `save-restaurants` efface ce qui manque au fichier reçu.
+4. **Base séparée pour les aperçus.** Ils écrivent aujourd'hui dans la vraie base.
+5. **Photos.** Effacer de Netlify Blobs celles qu'aucune fiche n'utilise plus, et garder une copie des autres ailleurs.
+
+Plus tard, si le besoin se confirme : sélection de restos dans un seul lien, lecture hors ligne, plusieurs visites par resto, connexion en un geste.
+
+Écarté : horaires d'ouverture, occasions, vote, suggestions des proches, tirage au sort, bilan annuel.
 
 Décisions en vigueur : un seul propriétaire, lecture publique par lien, pas d'indexation par les moteurs de recherche.

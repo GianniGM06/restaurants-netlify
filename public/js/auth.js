@@ -9,6 +9,7 @@ const KEY = 'github-token';
 export const auth = {
   token: null,
   login: null,
+  expired: false, // la session enregistrée vient d'être refusée
 
   async signIn(token, remember) {
     const { login } = await fetchSession(token);
@@ -27,7 +28,8 @@ export const auth = {
       this.token = token;
       return true;
     } catch (error) {
-      if (error.status === 401 || error.status === 403) this.signOut();
+      this.expired = error.status === 401 || error.status === 403;
+      if (this.expired) this.signOut();
       return false;
     }
   },

@@ -3,22 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Du titre à og:type : remplacé pour /r/… par functions/restaurant-page.mjs -->
   <title>Les restos de Gianni</title>
   <meta name="description" content="Le carnet de restos de Gianni : les adresses testées, celles à essayer, et la carte.">
   <meta property="og:title" content="Les restos de Gianni">
   <meta property="og:description" content="Les adresses testées, celles à essayer, et la carte.">
+  <meta property="og:image" content="https://gianni-resto.netlify.app/icons/icon-512.png">
   <meta property="og:type" content="website">
   <!-- Carnet personnel : pas d'indexation par les moteurs de recherche -->
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#0c1d15">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <!-- Thème choisi appliqué avant le premier affichage -->
-  <script src="theme-init.js"></script>
-  <link rel="preload" href="vendor/fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css">
-  <script type="module" src="js/app.js"></script>
+  <script src="/theme-init.js"></script>
+  <link rel="preload" href="/vendor/fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/app.js"></script>
 </head>
 <body>
   <a class="skip" href="#contenu" id="skip-link">Aller aux adresses</a>
@@ -26,14 +28,14 @@
   <header class="topbar">
     <a class="brand" href="#testes">Les restos de Gianni</a>
     <nav class="tabs" id="tabs" aria-label="Vues du carnet">
-      <a href="#testes" data-view="tested"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#utensils"/></svg>Testés</a>
-      <a href="#envies" data-view="wishlist"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#bookmark"/></svg>Envies</a>
-      <a href="#carte" data-view="map"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#map"/></svg>Carte</a>
+      <a href="#testes" data-view="tested"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#utensils"/></svg>Testés</a>
+      <a href="#envies" data-view="wishlist"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#bookmark"/></svg>Envies</a>
+      <a href="#carte" data-view="map"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#map"/></svg>Carte</a>
     </nav>
     <div class="topbar-actions">
-      <button type="button" class="btn primary" id="add-btn" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#plus"/></svg><span>Ajouter</span></button>
-      <button type="button" class="icon-btn" id="theme-btn" aria-label="Passer en clair"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#sun"/></svg></button>
-      <button type="button" class="icon-btn" id="menu-btn" aria-label="Menu"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#ellipsis"/></svg></button>
+      <button type="button" class="btn primary" id="add-btn" data-owner hidden><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#plus"/></svg><span>Ajouter</span></button>
+      <button type="button" class="icon-btn" id="theme-btn" aria-label="Passer en clair"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#sun"/></svg></button>
+      <button type="button" class="icon-btn" id="menu-btn" aria-label="Menu"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#ellipsis"/></svg></button>
     </div>
   </header>
 
@@ -54,10 +56,10 @@
 
     <div class="toolbar" id="toolbar" role="search">
       <div class="search">
-        <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#search"/></svg>
+        <svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#search"/></svg>
         <input type="search" id="search" placeholder="Nom, cuisine, quartier" aria-label="Rechercher un resto" autocomplete="off" enterkeyhint="search">
       </div>
-      <button type="button" class="chip" id="filters-btn"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#sliders-horizontal"/></svg><span>Filtres</span><b id="filters-count" hidden></b></button>
+      <button type="button" class="chip" id="filters-btn"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#sliders-horizontal"/></svg><span>Filtres</span><b id="filters-count" hidden></b></button>
       <div class="chips" id="chips"></div>
     </div>
 
@@ -68,7 +70,7 @@
     <section class="map-view" id="map-view" aria-label="Carte des adresses" hidden>
       <div class="map-frame">
         <div class="map" id="map"></div>
-        <button type="button" class="btn" id="locate-btn"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#locate-fixed"/></svg>Près de moi</button>
+        <button type="button" class="btn" id="locate-btn"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#locate-fixed"/></svg>Près de moi</button>
       </div>
       <div class="map-side">
         <form class="around" id="around-form">
@@ -89,7 +91,7 @@
   <dialog class="sheet" id="favorites" aria-labelledby="favorites-title">
     <div class="sheet-head">
       <h2 id="favorites-title">Mes coups de cœur</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#x"/></svg></button>
     </div>
     <div class="sheet-body">
       <p class="muted">Touche ce qui t'a marqué dans chaque resto. C'est enregistré au fur et à mesure.</p>
@@ -100,7 +102,7 @@
   <dialog class="sheet small" id="filters" aria-labelledby="filters-title">
     <div class="sheet-head">
       <h2 id="filters-title">Filtres</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#x"/></svg></button>
     </div>
     <form class="sheet-body" id="filters-form"></form>
     <div class="sheet-foot">
@@ -112,24 +114,24 @@
   <dialog class="sheet small" id="menu" aria-labelledby="menu-title">
     <div class="sheet-head">
       <h2 id="menu-title">Menu</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#x"/></svg></button>
     </div>
     <div class="menu-list">
-      <button type="button" data-menu="about"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#circle-help"/></svg>Comment lire ce carnet</button>
-      <button type="button" data-menu="top" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#utensils"/></svg>Mon top 5</button>
-      <button type="button" data-menu="favorites" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#heart"/></svg>Mes coups de cœur</button>
-      <button type="button" data-menu="refresh"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#refresh-cw"/></svg>Recharger les adresses</button>
-      <button type="button" data-menu="export"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#download"/></svg>Télécharger une sauvegarde</button>
-      <button type="button" data-menu="import" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#image"/></svg>Récupérer les photos Google Maps</button>
-      <button type="button" data-menu="login" id="menu-login"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#key-round"/></svg>Connexion de Gianni</button>
-      <button type="button" data-menu="logout" id="menu-logout" hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#log-out"/></svg><span id="logout-label">Se déconnecter</span></button>
+      <button type="button" data-menu="about"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#circle-help"/></svg>Comment lire ce carnet</button>
+      <button type="button" data-menu="top" data-owner hidden><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#utensils"/></svg>Mon top 5</button>
+      <button type="button" data-menu="favorites" data-owner hidden><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#heart"/></svg>Mes coups de cœur</button>
+      <button type="button" data-menu="refresh"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#refresh-cw"/></svg>Recharger les adresses</button>
+      <button type="button" data-menu="export"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#download"/></svg>Télécharger une sauvegarde</button>
+      <button type="button" data-menu="import" data-owner hidden><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#image"/></svg>Récupérer les photos Google Maps</button>
+      <button type="button" data-menu="login" id="menu-login"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#key-round"/></svg>Connexion de Gianni</button>
+      <button type="button" data-menu="logout" id="menu-logout" hidden><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#log-out"/></svg><span id="logout-label">Se déconnecter</span></button>
     </div>
   </dialog>
 
   <dialog class="sheet small" id="import" aria-labelledby="import-title">
     <div class="sheet-head">
       <h2 id="import-title">Photos Google Maps</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#x"/></svg></button>
     </div>
     <form class="sheet-body" id="import-form">
       <p id="import-intro"></p>
@@ -145,7 +147,7 @@
   <dialog class="sheet small" id="login" aria-labelledby="login-title">
     <div class="sheet-head">
       <h2 id="login-title">Connexion</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#x"/></svg></button>
     </div>
     <form class="sheet-body" id="login-form">
       <p>Seul Gianni peut modifier le carnet. Pour le lire, pas besoin de compte.</p>
@@ -162,7 +164,7 @@
   <dialog class="sheet small" id="about" aria-labelledby="about-title">
     <div class="sheet-head">
       <h2 id="about-title">Comment lire ce carnet</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#x"/></svg></button>
     </div>
     <div class="sheet-body prose">
       <p><strong>Tous les restos testés ici sont bons.</strong> Je ne mets donc pas de note : je dis ce qui m'a marqué.</p>

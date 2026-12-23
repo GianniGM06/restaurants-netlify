@@ -1,6 +1,6 @@
 /* Le top 5 : son affichage en tête des testés, et la fenêtre où il se compose. */
 
-import { html, icon } from '../html.js';
+import { html, icon, thumb } from '../html.js';
 import { TOP_SIZE } from '../favorites.js';
 import { normalize } from '../filters.js';
 import { formatArea } from '../format.js';
@@ -10,7 +10,7 @@ import { metaLine } from './list.js';
 function tile(r) {
   const [photo] = r.photos;
   return html`<li><a class="top-tile" href="#resto-${r.id}">
-    ${photo && html`<img class="cover" src="${photo.url}" alt="" decoding="async">`}
+    ${photo && html`<img class="cover" src="${thumb(photo.url, 600)}" data-full="${photo.url}" alt="" decoding="async">`}
     <span class="rank">${r.rank}</span>
     <h3>${r.name}</h3>
     <p class="meta">${formatArea(r.area)}</p>

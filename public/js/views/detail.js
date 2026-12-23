@@ -43,6 +43,7 @@ export function detailContent(r, { canEdit, position }) {
     ${gallery(r)}
     <div class="detail-text">
       <div>
+        <p class="status">${icon(r.status === 'tested' ? 'check' : 'bookmark')}${r.status === 'tested' ? 'Testé' : 'Pas encore testé, sur ma liste d\'envies'}</p>
         ${topLabel(r)}
         <h2 id="detail-title">${r.name}</h2>
         <p class="meta">${metaLine(r)}${km !== null && ` · ${formatDistance(km)}`}</p>
@@ -55,7 +56,7 @@ export function detailContent(r, { canEdit, position }) {
         ${visited && html`<p>Visité en ${visited}</p>`}
       </div>`}
       <div class="actions">
-        <a class="btn primary" href="${mapsUrl(r)}" target="_blank" rel="noopener">${icon('navigation')}Y aller</a>
+        <a class="btn primary" href="${mapsUrl(r)}" target="_blank" rel="noopener">${icon('navigation')}Horaires et trajet</a>
         ${r.coordinates && html`<button type="button" class="btn" data-action="map">${icon('map')}Sur la carte</button>`}
         <button type="button" class="btn" data-action="share">${icon('share-2')}Partager</button>
       </div>

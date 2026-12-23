@@ -27,6 +27,7 @@ En ligne : https://gianni-resto.netlify.app
 | `GET /api/photo?id=` | public | Une photo du carnet |
 | `POST /api/import-photo` | token | Copie la photo Google Maps d'une fiche sans photo |
 | `POST /api/photo` | token | Enregistre une photo JPEG, rend son adresse |
+| `GET /r/<id>` | public | L'appli ouverte sur un resto, avec son aperçu pour les messageries |
 | `GET /api/session` | token | Vérifie que le token peut modifier |
 | `POST /api/upsert-restaurant` | token | Crée ou modifie une fiche |
 | `POST /api/save-favorites` | token | Pose ou retire un coup de cœur |
@@ -65,6 +66,8 @@ Tous les restos testés sont bons : il n'y a pas de note. À la place :
 
 Une fois connecté, menu : « Mon top 5 » et « Mes coups de cœur » (tous les restos testés sur une page). Les coups de cœur se changent aussi depuis chaque fiche.
 
+Sur une envie, « Je l'ai testé » ne demande que l'essentiel : coups de cœur, ce qu'il faut y prendre (le commentaire de la fiche) et une photo. La date du jour est déjà mise, le reste est replié.
+
 Pour ajouter un aspect : `ASPECTS` dans `public/js/favorites.js` **et** dans `netlify/functions/lib/validate.js`.
 
 Les anciennes notes sur 5 restent dans la table `ratings`, que l'appli ne lit plus et ne modifie plus.
@@ -73,6 +76,7 @@ Les anciennes notes sur 5 restent dans la table `ratings`, que l'appli ne lit pl
 
 Depuis une fiche ou le formulaire, une fois connecté : « Ajouter des photos ». Elles sont réduites à 1400 px dans le navigateur, sans leurs données cachées (position GPS, appareil), puis rangées dans [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/). Rien à configurer.
 
+- Les tuiles chargent une version réduite, faite par Netlify (`/.netlify/images`). La fiche montre l'original.
 - L'espace est commun au site en ligne et aux aperçus.
 - Retirer une photo d'une fiche ne l'efface pas de cet espace.
 - La sauvegarde JSON contient l'adresse des photos, pas les images.
@@ -87,6 +91,13 @@ Une fois connecté : menu, « Récupérer les photos Google Maps ». L'appli dem
 
 Les conditions de Google n'autorisent pas à conserver ces photos, et elles appartiennent à leurs auteurs. Pour en retirer une : « Modifier », puis l'enlever de la fiche.
 
+## Partager un resto
+
+« Partager » envoie `/r/<id>` : la messagerie montre le nom, la photo, « Testé par Gianni » ou « pas encore testé », et le commentaire. L'appli s'ouvre ensuite sur `#resto-<id>`. Les anciens liens marchent toujours, sans aperçu propre au resto.
+
+La fonction `restaurant-page.mjs` sert `public/index.html` en remplaçant ses balises, de `<title>` à `og:type` : garder cet ordre, et des chemins absolus dans la page.
+
+======
 ## Compléter les fiches
 
 Une fois connecté : Filtres, « À compléter », puis « Compléter à la suite ». Chaque fiche enregistrée ouvre la suivante.

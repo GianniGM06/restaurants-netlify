@@ -8,7 +8,7 @@ import { fromApi, prepare } from './model.js';
 import { plural, today } from './format.js';
 import { toast } from './toast.js';
 import { setupDialogs, confirmDialog } from './dialogs.js';
-import { card, emptyState, errorState, skeleton } from './views/list.js';
+import { card, elsewhere, emptyState, errorState, skeleton } from './views/list.js';
 import { detailContent } from './views/detail.js';
 import { filterForm, quickChips } from './views/filters.js';
 import { openEditor } from './views/editor.js';
@@ -155,8 +155,17 @@ function render() {
     $('top').innerHTML = String(topSection(top, { canEdit: state.canEdit, noFavorites: pool.every((r) => r.favorites.length === 0), others: rest.length > 0 }) || '');
     $('grid').innerHTML = list.length > 0
       ? rest.map((r) => card(r, state.position)).join('')
-      : String(emptyState({ view, filtered: hasActiveFilters(filters), searchOnly: active === 0, canEdit: state.canEdit }));
+      : String(emptyState({ view, filtered: hasActiveFilters(filters), query: active === 0 && filters.query.trim(), canEdit: state.canEdit }));
+    $('grid').insertAdjacentHTML('beforeend', String(elsewhere(view, otherMatches(view)) || ''));
   }
+}
+
+/** Une recherche ne porte que sur l'onglet ouvert : combien de résultats dans l'autre ? */
+function otherMatches(view) {
+  if (!hasActiveFilters({ ...state.filters, favorites: [], gaps: [] })) return 0;
+  const other = view === 'tested' ? 'wishlist' : 'tested';
+  const filters = other === 'wishlist' ? { ...state.filters, favorites: [] } : state.filters;
+  return applyFilters(state.restaurants.filter((r) => r.status === other), filters).length;
 }
 
 async function renderMap(list) {
@@ -181,6 +190,7 @@ async function renderMap(list) {
 
 /* ===== Navigation ===== */
 
+let settled = false; // le premier chargement est terminé, réussi ou non
 let openedFromApp = false; // y a-t-il une page du carnet derrière la fiche ?
 
 function route() {
@@ -202,7 +212,12 @@ function route() {
   if (!state.restaurants) return; // reprise après le chargement
   const restaurant = find(id);
   if (!restaurant) {
+    if (!settled) return; // la copie gardée sur l'appareil peut dater : attendre le serveur
     if (dialog.open) dialog.close();
+    if (!state.fresh) { // l'adresse reste en place : recharger avec du réseau l'ouvrira
+      toast('Ce resto n\'est pas dans la copie gardée sur ton appareil. Recharge la page avec du réseau.', { duration: 8000 });
+      return;
+    }
     toast('Cette adresse n\'est plus dans le carnet.');
     history.replaceState(null, '', HASHES[state.view]);
     return;
@@ -227,7 +242,8 @@ function drawDetail(restaurant) {
 /** Fermer la fiche ramène à la page d'avant, comme le bouton Retour. */
 function leaveDetail() {
   if (!window.location.hash.startsWith('#resto-')) return;
-  if (openedFromApp) history.back();
+  // L'entrée d'arrivée n'a rien du carnet derrière elle, même si on y revient plus tard
+  if (openedFromApp && !history.state?.arrival) history.back();
   else {
     history.replaceState(null, '', HASHES[state.view]);
     openedFromApp = true;
@@ -248,6 +264,7 @@ function goTo(view) {
 /* ===== Position ===== */
 
 function setPosition(position, label) {
+  $('map-view').classList.add('located');
   state.position = position;
   state.sort = 'distance';
   if (label) $('around').value = label;
@@ -280,12 +297,27 @@ async function searchAround(event) {
   const query = $('around').value.trim();
   if (!query) {
     state.position = null;
+    $('map-view').classList.remove('located');
     if (state.sort === 'distance') state.sort = null;
     return render();
   }
-  const position = await api.geocodeAddress(query);
+  const position = await api.geocodeAddress(query, { nearParis: true });
   if (position) setPosition(position);
   else toast('Adresse introuvable. Ajoute la ville ou le code postal.', { type: 'error' });
+}
+
+/** « bastille » ne trouve aucun nom : la recherche devient un lieu, et la liste se trie autour. */
+async function aroundQuery(button) {
+  const query = state.filters.query.trim();
+  button.disabled = true;
+  const position = await api.geocodeAddress(query, { nearParis: true });
+  button.disabled = false;
+  if (state.filters.query.trim() !== query) return;
+  if (!position) return toast('Je ne trouve pas ce lieu. Essaie avec une rue ou une station.', { type: 'error' });
+  state.filters = { ...state.filters, query: '' };
+  $('search').value = '';
+  setPosition(position, query);
+  toast(`Les plus proches de « ${query} » d'abord.`);
 }
 
 /* ===== Écritures (propriétaire) ===== */
@@ -301,11 +333,15 @@ async function write(operation) {
       auth.signOut();
       state.signedIn = false;
       render();
-      error.message = 'Ta connexion a expiré. Reconnecte-toi depuis le menu.';
+      error.message = 'Ta connexion a expiré. Reconnecte-toi, puis recommence.';
+      if ($('detail').open) drawDetail(find($('detail').dataset.id)); // sans les boutons d'édition
+      if (!$('login').open) $('login').showModal(); // par-dessus la fenêtre en cours, qui garde sa saisie
     }
     throw error;
   }
 }
+
+const uploadPhoto = (jpeg) => write(() => api.uploadPhoto(jpeg, auth.token));
 
 function replaceLocal(restaurant) {
   state.restaurants = prepare([restaurant, ...state.restaurants.filter((r) => r.id !== restaurant.id)]);
@@ -335,7 +371,7 @@ function edit(existing, status, series = {}) {
     status,
     restaurants: state.restaurants,
     save: saveRestaurant,
-    send: (files, onProgress) => sendPhotos(files, auth.token, onProgress),
+    send: (files, onProgress) => sendPhotos(files, uploadPhoto, onProgress),
     onSaved(restaurant, { unplaced }) {
       if (!existing) state.sort = 'recent'; // une adresse ajoutée se voit tout de suite
       const { hash } = window.location;
@@ -365,7 +401,7 @@ async function addPhotos(id, input) {
   const files = [...input.files].slice(0, MAX_PHOTOS - find(id).photos.length);
   const label = input.nextElementSibling.nextElementSibling;
   input.disabled = true;
-  const { uploaded, error } = await sendPhotos(files, auth.token, (text) => { label.textContent = text; });
+  const { uploaded, error } = await sendPhotos(files, uploadPhoto, (text) => { label.textContent = text; });
   try {
     if (uploaded.length > 0) {
       await savePart(id, { photos: [...find(id).photos, ...uploaded] });
@@ -439,6 +475,8 @@ async function toggleFavorite(id, key) {
   } catch (error) {
     changes.clear();
     showFavorites(id, saved);
+    // Connexion expirée : la fiche n'a plus de boutons à remettre en place, on la redessine
+    if (!state.canEdit && $('detail').open && $('detail').dataset.id === id) drawDetail(find(id));
     toast(`Coup de cœur pas enregistré. ${error.message}`, { type: 'error', duration: 8000 });
   } finally {
     pending.delete(id);
@@ -523,7 +561,7 @@ function setTheme(theme) {
   const label = light ? 'Passer en sombre' : 'Passer en clair';
   $('theme-btn').setAttribute('aria-label', label);
   $('theme-btn').title = label;
-  $('theme-btn').querySelector('use').setAttribute('href', `icons/lucide.svg#${light ? 'moon' : 'sun'}`);
+  $('theme-btn').querySelector('use').setAttribute('href', `/icons/lucide.svg#${light ? 'moon' : 'sun'}`);
 }
 
 function toggleTheme() {
@@ -631,6 +669,8 @@ async function signIn(event) {
     $('login-token').value = '';
     $('login').close();
     render();
+    if ($('detail').open) drawDetail(find($('detail').dataset.id));
+    for (const id of ['editor-error', 'top-error']) if ($(id)) $(id).hidden = true; // « connexion expirée » n'est plus vrai
     toast('Tu peux modifier le carnet.', { type: 'success' });
   } catch (error) {
     $('login-error').textContent = error.message;
@@ -643,7 +683,7 @@ async function signIn(event) {
 /* ===== Fiche ===== */
 
 async function share(restaurant) {
-  const url = `${window.location.origin}${window.location.pathname}#resto-${restaurant.id}`;
+  const url = `${window.location.origin}/r/${restaurant.id}`; // montre le resto dans la messagerie
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     await navigator.share({ title: restaurant.name, url }).catch(() => {}); // partage annulé
     return;
@@ -731,6 +771,7 @@ function setup() {
   $('grid').addEventListener('click', (e) => {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (action === 'clear') clearFilters();
+    else if (action === 'around') aroundQuery(e.target.closest('button'));
     else if (action === 'add') edit(null, state.view);
     else if (action === 'retry') start();
   });
@@ -779,6 +820,9 @@ function setup() {
   // En phase de capture, car l'événement error ne remonte pas.
   document.addEventListener('error', (e) => {
     if (!(e.target instanceof HTMLImageElement) || e.target.closest('.leaflet-container')) return;
+    // La version réduite manque : l'original d'abord
+    const { full } = e.target.dataset;
+    if (full && e.target.getAttribute('src') !== full) { e.target.src = full; return; }
     const tile = e.target.closest('.card');
     tile?.classList.remove('has-photo');
     const gallery = e.target.closest('.gallery');
@@ -791,18 +835,25 @@ async function start() {
   state.error = null;
   render();
   await load();
+  settled = true;
   render();
   route();
 }
+
+// /r/<id> est l'adresse à partager ; dans l'appli, une fiche s'ouvre par #resto-<id>
+const shared = window.location.pathname.match(/^\/r\/(\d+)$/)?.[1];
+if (shared) history.replaceState(null, '', `/#resto-${shared}`);
 
 setup();
 setTheme(document.documentElement.dataset.theme);
 state.view = VIEWS[window.location.hash] || 'tested';
 openedFromApp = !window.location.hash.startsWith('#resto-');
+if (!openedFromApp) history.replaceState({ arrival: true }, '');
 loadCache();
 if (state.restaurants) route();
 start();
 auth.restore().then((ok) => {
+  if (!ok && auth.expired) toast('Ta connexion a expiré. Reconnecte-toi depuis le menu pour modifier le carnet.', { duration: 8000 });
   if (!ok) return;
   state.signedIn = true;
   render();
