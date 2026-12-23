@@ -238,6 +238,9 @@ main { padding: 0 var(--page); }
 .empty { grid-column: 1 / -1; padding: 72px 16px; text-align: center; }
 .empty h2 { font-size: 1.25rem; }
 .empty p { margin: 8px 0 20px; color: var(--muted); }
+.empty .wrap { justify-content: center; }
+.empty .btn { white-space: normal; overflow-wrap: anywhere; }
+.elsewhere { grid-column: 1 / -1; justify-self: center; align-self: start; }
 .skeleton { align-content: center; min-height: 84px; padding: 18px; }
 .skeleton i { display: block; height: 14px; width: 55%; margin-bottom: 10px; border-radius: 4px; background: var(--line); }
 .skeleton i + i { width: 35%; }
@@ -296,6 +299,8 @@ main { padding: 0 var(--page); }
 .detail:not(:has(.gallery)) .detail-text { padding-top: 60px; }
 .detail h2 { font-size: 1.875rem; line-height: 1.1; overflow-wrap: anywhere; }
 .detail .meta { margin-top: 4px; }
+.status { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: .9375rem; font-weight: 500; }
+.status .i { width: 16px; height: 16px; }
 .detail .top-label { margin-bottom: 4px; }
 .detail-loves h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: var(--accent); font-size: 1.0625rem; }
 .detail-loves li { padding: 6px 14px; border: 1px solid var(--accent); border-radius: var(--radius); font-weight: 500; }
@@ -376,6 +381,8 @@ dialog #toasts { bottom: 84px; }
 .map-frame { position: relative; margin-inline: calc(0px - var(--page)); }
 .map { height: calc(100dvh - 336px); min-height: 320px; z-index: 0; background: var(--surface); font-family: inherit; }
 #locate-btn { position: absolute; left: 16px; bottom: 16px; z-index: 1; }
+/* Position connue sur téléphone : la carte se fait petite pour laisser voir les plus proches */
+@media (max-width: 899px) { .map-view.located .map { height: 34dvh; min-height: 200px; } .map-view.located .around label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .map-side { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-width: 0; }
 .around label { font-weight: 500; }
 .around input { margin-top: 6px; }

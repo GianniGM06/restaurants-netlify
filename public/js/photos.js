@@ -1,8 +1,6 @@
 /* Photos envoyées depuis l'appareil. Elles sont réduites avant l'envoi : plus
    légères à charger, et débarrassées des données cachées (position GPS, modèle). */
 
-import { uploadPhoto } from './api.js';
-
 export const MAX_PHOTOS = 10;
 const MAX_SIDE = 1400;
 
@@ -28,16 +26,16 @@ async function shrink(file) {
 }
 
 /**
- * Envoie les fichiers un par un. En cas d'échec, `uploaded` garde ceux qui sont
+ * Envoie les fichiers un par un avec `upload(jpeg)`. En cas d'échec, `uploaded` garde ceux qui sont
  * passés : ils ne sont pas à renvoyer.
  * @returns {Promise<{ uploaded: { url: string, comment: string }[], error: Error|null }>}
  */
-export async function sendPhotos(files, token, onProgress) {
+export async function sendPhotos(files, upload, onProgress) {
   const uploaded = [];
   try {
     for (const [i, file] of files.entries()) {
       onProgress(files.length > 1 ? `Envoi ${i + 1} sur ${files.length}…` : 'Envoi…');
-      const { url } = await uploadPhoto(await shrink(file), token);
+      const { url } = await upload(await shrink(file));
       uploaded.push({ url, comment: '' });
     }
     return { uploaded, error: null };

@@ -8,7 +8,7 @@ import 'pg'; // sans cette ligne, Netlify ne l'embarque pas : il ne voit pas le 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import notebook from './get-restaurants.js';
 import { NEAR_KM, SHOWN, around, cuisinesOf } from './lib/nearby.mjs';
-import { escapeHtml, isStoredPhoto } from '../../public/js/html.js';
+import { escapeHtml, isStoredPhoto, thumb } from '../../public/js/html.js';
 import { formatArea, formatDistance } from '../../public/js/format.js';
 import { favoritesText } from '../../public/js/favorites.js';
 import { UNCLASSIFIED, fromApi, mapsUrl } from '../../public/js/model.js';
@@ -132,7 +132,7 @@ function describe(r) {
 
 /** Les photos du carnet partent réduites : trois fois moins de données à servir. */
 const photoFor = ({ url }) => (isStoredPhoto(url)
-  ? `${site()}/.netlify/images?${new URLSearchParams({ url, w: '800', fm: 'jpg' })}`
+  ? `${site()}${thumb(url)}&fm=jpg`
   : url);
 
 /** Un lien Maps mal formé ferait refuser tout le message : on cherche alors par nom. */

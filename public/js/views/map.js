@@ -14,11 +14,11 @@ function loadLeaflet() {
   loading ??= new Promise((resolve, reject) => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = 'vendor/leaflet/leaflet.css';
+    link.href = '/vendor/leaflet/leaflet.css';
     // Avant styles.css, pour que nos réglages gardent la priorité
     document.head.querySelector('link[rel="stylesheet"]').before(link);
     const script = document.createElement('script');
-    script.src = 'vendor/leaflet/leaflet.js';
+    script.src = '/vendor/leaflet/leaflet.js';
     script.onload = resolve;
     script.onerror = () => {
       loading = undefined;

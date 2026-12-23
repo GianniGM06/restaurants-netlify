@@ -13,6 +13,16 @@ export function normalize(value) {
 }
 
 /**
+ * Arrondissement voulu par un mot : « 5e », « paris 5 », ou « 5 » tout seul. Sans ça, le 5
+ * se trouverait dans tous les « 750… ». Dans « 5 rue Daguerre », c'est un numéro : null.
+ */
+function districtWanted(word, i, words) {
+  const [, number, suffix] = word.match(/^([1-9]|1\d|20)(er|e|eme)?$/) || [];
+  return number && (suffix || words.length === 1 || words[i - 1] === 'paris') ? number : null;
+}
+const districtOf = (r) => normalize(r.area ?? r.location).match(/^(?:paris )?(\d{1,2})(?:er|e|eme)\b/)?.[1];
+
+/**
  * Filtre selon les critères actifs (un critère vide laisse tout passer).
  * `query` : chaque mot doit se trouver dans le nom, la cuisine, le lieu,
  * l'adresse, le commentaire ou la raison. `favorites` : tous les coups de cœur
@@ -31,7 +41,10 @@ export function applyFilters(restaurants, filters) {
     if (!loved.every((key) => r.favorites?.includes(key))) return false;
     if (words.length === 0) return true;
     const haystack = normalize([r.name, r.type, r.location, r.area, r.address, r.comment, r.reason].filter(Boolean).join(' '));
-    return words.every((word) => haystack.includes(word));
+    return words.every((word, i) => {
+      const district = districtWanted(word, i, words);
+      return district ? districtOf(r) === district || normalize(r.name).split(/\s+/).includes(word) : haystack.includes(word);
+    });
   });
 }
 
@@ -67,7 +80,7 @@ export function facet(restaurants, field) {
 
 /**
  * Trie (nouveau tableau). 'recent' : date d'ajout décroissante ; 'loved' : le top 5 dans
- * l'ordre, puis les plus de coups de cœur, et à égalité les fiches avec photo ; 'name' : A→Z ;
+ * l'ordre, puis les plus de coups de cœur, et à égalité les fiches commentées puis avec photo ; 'name' : A→Z ;
  * 'distance' : depuis `position`, non-situés en fin, et retombe sur 'recent' sans position.
  */
 export function sortRestaurants(restaurants, sortKey = 'recent', position = null) {
@@ -79,6 +92,7 @@ export function sortRestaurants(restaurants, sortKey = 'recent', position = null
     recent,
     loved: (a, b) => (a.rank ?? Number.MAX_VALUE) - (b.rank ?? Number.MAX_VALUE)
       || (b.favorites?.length || 0) - (a.favorites?.length || 0)
+      || Boolean(b.comment) - Boolean(a.comment)
       || (b.photos?.length > 0) - (a.photos?.length > 0) || recent(a, b),
     name: (a, b) => (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' }),
     distance: (a, b) => {

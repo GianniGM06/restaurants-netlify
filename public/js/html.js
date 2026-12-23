@@ -36,4 +36,7 @@ export function isSafeHttpUrl(value) {
 export const isStoredPhoto = (value) => /^\/api\/photo\?id=[0-9a-f-]{36}$/.test(value);
 export const isPhotoUrl = (value) => isSafeHttpUrl(value) || isStoredPhoto(value);
 
-export const icon = (name) => html`<svg class="i" aria-hidden="true"><use href="icons/lucide.svg#${name}"/></svg>`;
+/** Version réduite d'une photo du carnet, pour les tuiles et les aperçus ; les autres liens restent tels quels. */
+export const thumb = (url, width = 800) => (isStoredPhoto(url) ? `/.netlify/images?url=${encodeURIComponent(url)}&w=${width}` : url);
+
+export const icon = (name) => html`<svg class="i" aria-hidden="true"><use href="/icons/lucide.svg#${name}"/></svg>`;

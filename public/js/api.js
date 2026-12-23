@@ -54,9 +54,13 @@ async function nominatim(path, params) {
   }
 }
 
-/** Adresse -> { lat, lng }, null si introuvable. */
-export async function geocodeAddress(address) {
-  const [hit] = (await nominatim('search', { q: address, limit: 1 })) || [];
+/** Paris et sa proche banlieue. */
+const PARIS = { viewbox: '2.10,49.00,2.60,48.70', bounded: 1 };
+
+/** Adresse -> { lat, lng }, null si introuvable. `nearParis` : « bastille » est d'abord cherché à Paris. */
+export async function geocodeAddress(address, { nearParis = false } = {}) {
+  const search = async (where) => ((await nominatim('search', { q: address, limit: 1, ...where })) || [])[0];
+  const hit = (nearParis && await search(PARIS)) || await search();
   return hit ? { lat: parseFloat(hit.lat), lng: parseFloat(hit.lon) } : null;
 }
 

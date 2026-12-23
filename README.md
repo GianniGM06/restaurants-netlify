@@ -28,6 +28,7 @@ En ligne : https://gianni-resto.netlify.app
 | `GET /api/photo?id=` | public | Une photo du carnet |
 | `POST /api/import-photo` | token | Copie la photo Google Maps d'une fiche sans photo |
 | `POST /api/photo` | token | Enregistre une photo JPEG, rend son adresse |
+| `GET /r/<id>` | public | L'appli ouverte sur un resto, avec son aperçu pour les messageries |
 | `POST /api/telegram` | Telegram | Messages reçus par le bot |
 | `GET /api/telegram` | public | Relie le bot au site, sans effet s'il l'est déjà |
 | `GET /api/session` | token | Vérifie que le token peut modifier |
@@ -77,6 +78,7 @@ Les anciennes notes sur 5 restent dans la table `ratings`, que l'appli ne lit pl
 
 Depuis une fiche ou le formulaire, une fois connecté : « Ajouter des photos ». Elles sont réduites à 1400 px dans le navigateur, sans leurs données cachées (position GPS, appareil), puis rangées dans [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/). Rien à configurer.
 
+- Les tuiles chargent une version réduite, faite par Netlify (`/.netlify/images`). La fiche montre l'original.
 - L'espace est commun au site en ligne et aux aperçus.
 - Retirer une photo d'une fiche ne l'efface pas de cet espace.
 - La sauvegarde JSON contient l'adresse des photos, pas les images.
@@ -90,6 +92,12 @@ Une fois connecté : menu, « Récupérer les photos Google Maps ». L'appli dem
 3. Supprimer la clé dans Google Cloud une fois la copie finie.
 
 Les conditions de Google n'autorisent pas à conserver ces photos, et elles appartiennent à leurs auteurs. Pour en retirer une : « Modifier », puis l'enlever de la fiche.
+
+## Partager un resto
+
+« Partager » envoie `/r/<id>` : la messagerie montre le nom, la photo, « Testé par Gianni » ou « pas encore testé », et le commentaire. L'appli s'ouvre ensuite sur `#resto-<id>`. Les anciens liens marchent toujours, sans aperçu propre au resto.
+
+La fonction `restaurant-page.mjs` sert `public/index.html` en remplaçant ses balises, de `<title>` à `og:type` : garder cet ordre, et des chemins absolus dans la page.
 
 ## Le bot Telegram
 

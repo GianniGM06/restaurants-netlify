@@ -253,6 +253,19 @@ describe('recherche', () => {
     expect(search('boeuf')).toBe(1);
   });
 
+  it('un numéro d\'arrondissement ne se trouve pas dans les codes postaux', () => {
+    const restos = [
+      { id: 1, name: 'A', area: '5ème arrondissement', address: '1 rue B, 75005 Paris' },
+      { id: 2, name: 'C', area: '11ème arrondissement', address: '5 rue Daguerre, 75011 Paris' },
+      { id: 3, name: 'Le 5', area: '1er arrondissement', address: 'Paris' },
+    ];
+    const ids = (query) => applyFilters(restos, { ...emptyFilters(), query }).map((r) => r.id);
+    expect(ids('paris 5')).toEqual([1, 3]);
+    expect(ids('11e')).toEqual([2]);
+    expect(ids('75011')).toEqual([2]);
+    expect(ids('5 rue daguerre')).toEqual([2]); // un numéro de rue
+  });
+
   it('exige tous les mots, dans n\'importe quel ordre', () => {
     expect(search('boeuf hanoi')).toBe(1);
     expect(search('hanoi pizza')).toBe(0);

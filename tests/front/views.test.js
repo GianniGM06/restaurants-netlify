@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { card, emptyState } from '../../public/js/views/list.js';
+import { card, elsewhere, emptyState } from '../../public/js/views/list.js';
 import { detailContent } from '../../public/js/views/detail.js';
 import { filterForm, quickChips } from '../../public/js/views/filters.js';
 import { topSection } from '../../public/js/views/top.js';
@@ -51,6 +51,25 @@ describe('cartes et fiche', () => {
     expect(String(detailContent(r, reader))).not.toContain('coups de cœur');
     const out = String(detailContent(r, { ...reader, canEdit: true }));
     expect(out.match(/aria-pressed="false"/g)).toHaveLength(5);
+  });
+
+  it('la fiche dit si Gianni y est allé', () => {
+    expect(String(detailContent(base, reader))).toMatch(/class="status">.*Testé</);
+    expect(String(detailContent({ ...base, status: 'wishlist' }, reader))).toContain('Pas encore testé');
+  });
+
+  it('les tuiles chargent la photo réduite, et gardent l\'originale en secours', () => {
+    const url = '/api/photo?id=00000000-0000-4000-8000-000000000001';
+    const out = String(card({ ...base, photos: [{ url }] }, null));
+    expect(out).toContain(`src="/.netlify/images?url=${encodeURIComponent(url)}&amp;w=800" data-full="${url}"`);
+    expect(String(card({ ...base, photos: [{ url: 'https://a.fr/1.jpg' }] }, null))).toContain('src="https://a.fr/1.jpg"');
+  });
+
+  it('recherche sans résultat : propose de chercher autour du lieu, et l\'autre onglet', () => {
+    expect(String(emptyState({ view: 'tested', filtered: true, query: evil }))).toMatch(/data-action="around">Autour de « &lt;img/);
+    expect(String(emptyState({ view: 'tested', filtered: true, query: false }))).not.toContain('around');
+    expect(String(elsewhere('tested', 3))).toContain('Aussi dans mes envies : 3');
+    expect(elsewhere('tested', 0)).toBe(false);
   });
 
   it('le top 5 montre les rangs ; vide, il n\'invite que le propriétaire à le remplir', () => {
