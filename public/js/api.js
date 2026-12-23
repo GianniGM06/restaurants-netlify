@@ -42,6 +42,7 @@ export const importPhoto = (id, key, token) => post('/import-photo', { id, key }
 export const uploadPhoto = (jpeg, token) => request('/photo', {
   method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg, token,
 });
+export const expandMapsLink = (link, token) => post('/expand-maps-link', { link }, token);
 export const deleteRestaurant = (id, token) => post('/delete-restaurant', { id }, token);
 
 async function nominatim(path, params) {
@@ -70,4 +71,12 @@ export async function reverseGeocode({ lat, lng }) {
   const a = hit?.address;
   if (!a) return hit?.display_name || null;
   return [a.road || a.suburb || a.neighbourhood, a.city || a.town || a.village].filter(Boolean).join(', ') || hit.display_name;
+}
+
+/** Position exacte d'un resto -> { address: « 12 Rue Crozatier, 75012 Paris », city }, null si la rue est inconnue. */
+export async function addressAt({ lat, lng }) {
+  const a = (await nominatim('reverse', { lat, lon: lng, zoom: 18 }))?.address;
+  if (!a?.road) return null;
+  const city = a.city || a.town || a.village || '';
+  return { city, address: [[a.house_number, a.road].filter(Boolean).join(' '), [a.postcode, city].filter(Boolean).join(' ')].filter(Boolean).join(', ') };
 }

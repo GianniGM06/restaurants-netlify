@@ -5,19 +5,23 @@
 import { html, icon, isPhotoUrl, isSafeHttpUrl, isStoredPhoto } from '../html.js';
 import { plural, today } from '../format.js';
 import { ASPECTS } from '../favorites.js';
-import { buildRestaurant, needsGeocoding } from '../model.js';
+import { UNCLASSIFIED, buildRestaurant, needsGeocoding, parisDistrict } from '../model.js';
+import { findMapsLink, isShortLink, parseMapsLink, placeKey } from '../maps-link.js';
 import { facet } from '../filters.js';
-import { geocodeAddress } from '../api.js';
+import { addressAt, geocodeAddress } from '../api.js';
 import { guardUnsaved } from '../dialogs.js';
 import { MAX_PHOTOS } from '../photos.js';
 
+const LINK_HINT = 'Colle le lien « Partager » du resto : la fiche se remplit toute seule.';
 const PRICES = [['€', 'moins de 20 €'], ['€€', '20 à 40 €'], ['€€€', '40 à 80 €'], ['€€€€', 'plus de 80 €']];
 
 /** `visitOnly` : au retour du resto, ce qui s'y est passé d'abord ; le reste est replié. */
-export function template(r, { title, status, suggestions, remaining, visitOnly }) {
+export function template(r, { title, status, suggestions, remaining, visitOnly, isNew }) {
   const list = (id, values) => html`<datalist id="${id}">${values.map((v) => html`<option value="${v}"></option>`)}</datalist>`;
   const radio = (name, value, label, on, hint) => html`<label class="chip"><input type="radio" name="${name}" value="${value}"${on && html` checked`}>${label}${hint && html` <small>${hint}</small>`}</label>`;
+  const mapsLink = html`<label class="field">Lien Google Maps<input name="googleMapsUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://maps.app.goo.gl/…" value="${r.googleMapsUrl}"${isNew && html` aria-describedby="link-status"`}></label>`;
   const identity = html`
+      ${isNew && html`<div>${mapsLink}<p class="hint" id="link-status" role="status">${LINK_HINT}</p></div>`}
       <fieldset><legend class="visually-hidden">Statut</legend><div class="wrap">
         ${radio('status', 'tested', 'Testé', status === 'tested')}
         ${radio('status', 'wishlist', 'Envie', status === 'wishlist')}
@@ -32,7 +36,7 @@ export function template(r, { title, status, suggestions, remaining, visitOnly }
         ${PRICES.map(([value, hint]) => radio('priceRange', value, value, (r.priceRange || '€€') === value, hint))}
       </div></fieldset>
       <label class="field">Adresse<input name="address" autocomplete="off" placeholder="12 rue Oberkampf, Paris" value="${r.address}"><small>Sert à placer le resto sur la carte.</small></label>
-      <label class="field">Lien Google Maps<input name="googleMapsUrl" type="url" inputmode="url" placeholder="https://maps.app.goo.gl/…" value="${r.googleMapsUrl}"></label>`;
+      ${!isNew && mapsLink}`;
   const loves = html`<fieldset data-for="tested"><legend>Coups de cœur</legend><div class="wrap toggles">
         ${ASPECTS.map(({ key, label }) => html`<label class="chip"><input type="checkbox" name="favorites" value="${key}"${r.favorites?.includes(key) && html` checked`}>${label}</label>`)}
       </div><p class="hint">Seulement ce qui t'a vraiment marqué.</p></fieldset>`;
@@ -80,15 +84,16 @@ const photoRow = (p, i) => html`<div class="photo-row" data-index="${i}">
 
 /**
  * @param {object|null} existing fiche modifiée, null pour un ajout
- * @param {{ status: string, restaurants: object[], save: (r: object) => Promise<void>, send: (files: File[], onProgress: (text: string) => void) => Promise<{ uploaded: object[], error: Error|null }>, onSaved: (r: object, info: { unplaced: boolean }) => void, remaining?: number, onSkip?: () => void, focus?: string }} options
+ * @param {{ status: string, restaurants: object[], save: (r: object) => Promise<void>, send: (files: File[], onProgress: (text: string) => void) => Promise<{ uploaded: object[], error: Error|null }>, expand: (link: string) => Promise<string>, onSaved: (r: object, info: { unplaced: boolean }) => void, remaining?: number, onSkip?: () => void, focus?: string }} options
  *   remaining, onSkip, focus : fiches complétées à la suite
  */
-export function openEditor(existing, { status, restaurants, save, send, onSaved, remaining, onSkip, focus }) {
+export function openEditor(existing, { status, restaurants, save, send, expand, onSaved, remaining, onSkip, focus }) {
   const dialog = document.getElementById('editor');
   const becomesTested = existing?.status === 'wishlist' && status === 'tested';
   dialog.innerHTML = template(existing || {}, {
     status,
     remaining,
+    isNew: !existing,
     visitOnly: becomesTested,
     title: becomesTested ? `Alors, ${existing.name} ?` : existing ? `Modifier ${existing.name}` : 'Ajouter un resto',
     suggestions: {
@@ -130,6 +135,55 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved,
     if (field) field.focus();
     else error.scrollIntoView({ block: 'center' });
   };
+
+  /* Ajout depuis un lien Google Maps : remplit ce que Gianni n'a pas écrit lui-même. */
+  let place = null; // le resto du dernier lien lu
+  let reading = 0;
+  const filled = {};
+  const linkStatus = dialog.querySelector('#link-status');
+  const fill = (name, value) => {
+    const field = form.elements[name];
+    if (field.value.trim() && field.value !== filled[name]) return;
+    field.value = value || '';
+    filled[name] = field.value;
+  };
+  const readLink = async () => {
+    const field = form.elements.googleMapsUrl;
+    const link = findMapsLink(field.value);
+    if (!link || link === place?.url) return;
+    const turn = ++reading;
+    place = null;
+    const say = (text) => { if (turn === reading) linkStatus.textContent = text; };
+    say('Je lis le lien…');
+    try {
+      const found = parseMapsLink(isShortLink(link) ? await expand(link) : link);
+      if (turn !== reading) return;
+      if (!found) return say('Ce lien ne donne pas le nom du resto. Remplis la fiche à la main.');
+      const near = !found.address && found.coordinates ? await addressAt(found.coordinates) : null;
+      if (turn !== reading) return;
+      place = { ...found, address: found.address || near?.address || '' };
+      field.value = place.url;
+      fill('name', place.name);
+      fill('address', place.address);
+      fill('location', parisDistrict(place.address) || near?.city);
+      fill('type', UNCLASSIFIED);
+      const key = placeKey(place.url);
+      const twin = key && restaurants.find((r) => placeKey(r.googleMapsUrl) === key);
+      say(twin ? `${twin.name} est déjà dans ton carnet, dans ${twin.status === 'tested' ? 'les testés' : 'les envies'}.`
+        : near ? 'C\'est rempli. Vérifie le numéro de rue, il est déduit de la position. Il reste la cuisine.'
+          : 'C\'est rempli. Il reste à vérifier et à préciser la cuisine.');
+      if (document.activeElement === field) form.elements.type.select();
+    } catch (err) {
+      say(err.message);
+    }
+  };
+  if (!existing) {
+    let pause;
+    form.elements.googleMapsUrl.addEventListener('input', () => {
+      clearTimeout(pause);
+      pause = setTimeout(readLink, 300);
+    });
+  }
 
   form.addEventListener('input', refresh);
   rows.addEventListener('input', (e) => {
@@ -187,7 +241,10 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved,
     saveButton.textContent = 'Enregistrement…';
     try {
       const restaurant = buildRestaurant(v, existing, { id: String(Date.now()), today: today() });
-      const geocode = needsGeocoding(restaurant, existing);
+      // La position du lien est exacte, tant que l'adresse n'a pas été réécrite vers un autre endroit
+      const exact = place?.coordinates && v.address === filled.address;
+      if (exact) restaurant.coordinates = place.coordinates;
+      const geocode = !exact && needsGeocoding(restaurant, existing);
       // Nouvelle adresse introuvable : mieux vaut aucune position que l'ancienne, devenue fausse
       if (geocode) restaurant.coordinates = await geocodeAddress(restaurant.address);
       await save(restaurant);
@@ -212,7 +269,7 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved,
   });
   dialog.showModal();
   dialog.scrollTop = 0;
-  if (!existing) form.elements.name.focus();
+  if (!existing) form.elements.googleMapsUrl.focus();
   const field = focus === 'photos' ? dialog.querySelector('#photo-files') : form.elements[focus];
   field?.focus();
   if (focus === 'type') field.select(); // « à classer » s'efface en tapant
