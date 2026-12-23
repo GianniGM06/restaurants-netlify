@@ -34,6 +34,7 @@ const post = (path, payload, token) => request(path, {
 });
 
 export const fetchRestaurants = () => request('/get-restaurants');
+export const fetchPlacePhoto = (id) => request(`/place-photo?id=${encodeURIComponent(id)}`);
 export const fetchSession = (token) => request('/session', { token });
 export const upsertRestaurant = (restaurant, token) => post('/upsert-restaurant', {
   // ratings: null dit explicitement « pas encore noté », un oubli serait refusé

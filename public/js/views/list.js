@@ -1,10 +1,11 @@
-/* Lignes de la liste et états vides. */
+/* Tuiles de la liste et états vides. */
 
 import { html } from '../html.js';
 import { formatArea, formatDistance, formatNote } from '../format.js';
 import { ratingOf } from '../rating.js';
 import { distanceTo } from '../geo.js';
 import { UNCLASSIFIED } from '../model.js';
+import { LOADING } from '../photos.js';
 
 export const metaLine = (r) => [r.cuisine !== UNCLASSIFIED && r.cuisine, formatArea(r.area), r.priceRange].filter(Boolean).join(' · ');
 
@@ -15,18 +16,23 @@ function note(r, rating) {
     : html`<span class="note">${formatNote(rating)}<span class="visually-hidden"> sur 5</span></span>`;
 }
 
-export function card(r, position) {
+/** Auteur d'une photo Google : son affichage est exigé avec l'image. */
+export const creditText = (photo) => ['Photo', photo.credit?.name, 'Google Maps'].filter(Boolean).join(' · ');
+
+/** `photo` : { url, credit? }, LOADING si elle reste à demander, null s'il n'y en a pas. */
+export function card(r, position, photo = r.photos[0] || null) {
   const km = distanceTo(position, r);
   const excerpt = r.status === 'wishlist' ? r.reason || r.comment : r.comment;
-  return html`<article class="card">
+  return html`<article class="${photo ? 'card has-photo' : 'card'}" data-id="${r.id}"${photo === LOADING && html` data-load`}>
     <a href="#resto-${r.id}">
+      ${photo?.url && html`<img class="cover" src="${photo.url}" alt="" loading="lazy" decoding="async">`}
       <div class="card-text">
         <h2>${r.name}</h2>
         <p class="meta">${metaLine(r)}${km !== null && ` · ${formatDistance(km)}`}</p>
-        ${excerpt && html`<p class="excerpt">${excerpt}</p>`}
+        ${!photo && excerpt && html`<p class="excerpt">${excerpt}</p>`}
       </div>
-      ${r.photos.length > 0 && html`<img class="thumb" src="${r.photos[0].url}" alt="" loading="lazy" decoding="async">`}
       ${note(r, ratingOf(r))}
+      ${photo?.google && html`<small class="credit">${creditText(photo)}</small>`}
     </a>
   </article>`;
 }

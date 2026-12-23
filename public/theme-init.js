@@ -1,7 +1,10 @@
-/* Applique le thème choisi avant le premier affichage (évite le flash). Sans
-   choix enregistré, le CSS suit le réglage du système. Script classique et
+/* Applique le thème choisi avant le premier affichage (évite le flash). Le
+   carnet est sombre tant qu'on n'a pas choisi le clair. Script classique et
    externe : compatible avec un CSP sans 'unsafe-inline'. */
-(function () {
-  var saved = localStorage.getItem('theme');
-  if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
-})();
+window.applyTheme = function (theme) {
+  var light = theme === 'light';
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  // Couleur de la barre du navigateur : la même que --bg dans styles.css
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f3f6f0' : '#0a1912';
+};
+window.applyTheme(localStorage.getItem('theme'));

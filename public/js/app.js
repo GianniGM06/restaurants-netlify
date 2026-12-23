@@ -13,6 +13,7 @@ import { detailContent } from './views/detail.js';
 import { filterForm, quickChips } from './views/filters.js';
 import { openEditor } from './views/editor.js';
 import { MapView, nearList } from './views/map.js';
+import { PlacePhotos } from './photos.js';
 
 const $ = (id) => document.getElementById(id);
 const CACHE_KEY = 'carnet';
@@ -31,6 +32,7 @@ const state = {
   error: null,
 };
 const map = new MapView();
+const photos = new PlacePhotos(showPhoto);
 let pendingFocus = null; // adresse à montrer dès que la carte est prête
 
 /* ===== Données ===== */
@@ -45,6 +47,7 @@ async function load() {
   try {
     const json = await api.fetchRestaurants();
     setData(json);
+    photos.enabled = json.config?.placePhotos === true;
     $('notice').hidden = true;
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(json)); } catch { /* stockage plein ou bloqué */ }
     return true;
@@ -112,9 +115,24 @@ function render() {
   if (view === 'map') renderMap(list);
   else {
     $('grid').innerHTML = list.length > 0
-      ? list.map((r) => card(r, state.position)).join('')
+      ? list.map((r) => card(r, state.position, photos.cover(r))).join('')
       : String(emptyState({ view, filtered: hasActiveFilters(filters), canEdit: state.canEdit }));
+    photos.watch($('grid'));
   }
+}
+
+/** Une photo Google vient d'arriver : seule sa tuile est redessinée, le focus et le défilement restent. */
+function showPhoto(id) {
+  if (id === null) render();
+  const restaurant = id !== null && find(id);
+  const tile = restaurant && $('grid').querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+  if (tile) {
+    const focused = tile.contains(document.activeElement);
+    tile.outerHTML = String(card(restaurant, state.position, photos.cover(restaurant)));
+    if (focused) $('grid').querySelector(`.card[data-id="${CSS.escape(id)}"] a`).focus();
+  }
+  const open = $('detail').open && find($('detail').dataset.id);
+  if (open && open.photos.length === 0 && (id === null || id === open.id)) drawDetail(open);
 }
 
 async function renderMap(list) {
@@ -176,7 +194,8 @@ function route() {
 
 function drawDetail(restaurant) {
   $('detail').dataset.id = restaurant.id;
-  $('detail').innerHTML = String(detailContent(restaurant, state));
+  $('detail').innerHTML = String(detailContent(restaurant, { ...state, photo: photos.cover(restaurant) }));
+  if (restaurant.photos.length === 0) photos.load(restaurant.id);
 }
 
 /** Fermer la fiche ramène à la page d'avant, comme le bouton Retour. */
@@ -346,7 +365,21 @@ async function geocodeMissing() {
 
 /* ===== Menu ===== */
 
-const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+/** Sombre par défaut. Le bouton montre l'autre thème, celui qu'il active. */
+function setTheme(theme) {
+  const light = theme === 'light';
+  window.applyTheme(theme);
+  const label = light ? 'Passer en sombre' : 'Passer en clair';
+  $('theme-btn').setAttribute('aria-label', label);
+  $('theme-btn').title = label;
+  $('theme-btn').querySelector('use').setAttribute('href', `icons/lucide.svg#${light ? 'moon' : 'sun'}`);
+}
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  setTheme(next);
+  localStorage.setItem('theme', next);
+}
 
 function exportData() {
   // « confirmReplace » : le fichier se renvoie tel quel à /api/save-restaurants
@@ -362,11 +395,6 @@ function exportData() {
 
 const MENU = {
   about: () => $('about').showModal(),
-  theme() {
-    const next = isDark() ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem('theme', next);
-  },
   async refresh() {
     const ok = await load();
     render();
@@ -510,10 +538,8 @@ function setup() {
   });
 
   $('add-btn').addEventListener('click', () => edit(null, state.view === 'wishlist' ? 'wishlist' : 'tested'));
-  $('menu-btn').addEventListener('click', () => {
-    $('theme-label').textContent = isDark() ? 'Thème clair' : 'Thème sombre';
-    $('menu').showModal();
-  });
+  $('theme-btn').addEventListener('click', toggleTheme);
+  $('menu-btn').addEventListener('click', () => $('menu').showModal());
   $('menu').addEventListener('click', (e) => {
     const action = e.target.closest('[data-menu]')?.dataset.menu;
     if (!action) return;
@@ -536,6 +562,11 @@ function setup() {
   // En phase de capture, car l'événement error ne remonte pas.
   document.addEventListener('error', (e) => {
     if (!(e.target instanceof HTMLImageElement) || e.target.closest('.leaflet-container')) return;
+    const tile = e.target.closest('.card');
+    if (tile) {
+      photos.drop(tile.dataset.id);
+      tile.classList.remove('has-photo');
+    }
     const gallery = e.target.closest('.gallery');
     (e.target.closest('.slides figure, .thumbs button') || e.target).remove();
     if (gallery && !gallery.querySelector('.slides img')) gallery.remove();
@@ -551,6 +582,7 @@ async function start() {
 }
 
 setup();
+setTheme(document.documentElement.dataset.theme);
 state.view = VIEWS[window.location.hash] || 'tested';
 openedFromApp = !window.location.hash.startsWith('#resto-');
 loadCache();
