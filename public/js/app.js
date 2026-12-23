@@ -372,6 +372,7 @@ function edit(existing, status, series = {}) {
     restaurants: state.restaurants,
     save: saveRestaurant,
     send: (files, onProgress) => sendPhotos(files, uploadPhoto, onProgress),
+    expand: async (link) => (await write(() => api.expandMapsLink(link, auth.token))).link,
     onSaved(restaurant, { unplaced }) {
       if (!existing) state.sort = 'recent'; // une adresse ajoutée se voit tout de suite
       const { hash } = window.location;

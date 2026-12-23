@@ -42,6 +42,7 @@ export const importPhoto = (id, key, token) => post('/import-photo', { id, key }
 export const uploadPhoto = (jpeg, token) => request('/photo', {
   method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg, token,
 });
+export const expandMapsLink = (link, token) => post('/expand-maps-link', { link }, token);
 export const deleteRestaurant = (id, token) => post('/delete-restaurant', { id }, token);
 
 async function nominatim(path, params) {
@@ -70,4 +71,22 @@ export async function reverseGeocode({ lat, lng }) {
   const a = hit?.address;
   if (!a) return hit?.display_name || null;
   return [a.road || a.suburb || a.neighbourhood, a.city || a.town || a.village].filter(Boolean).join(', ') || hit.display_name;
+}
+
+/**
+ * Position exacte d'un resto -> { address: « 6 Rue du Général Estienne, 75015 Paris », city }, null si rien n'est connu.
+ * D'abord la Base adresse nationale, qui donne le numéro de rue (à une porte près) ; OpenStreetMap hors de France.
+ */
+export async function addressAt({ lat, lng }) {
+  const write = (street, postcode, city) => (street || city
+    ? { address: [street, [postcode, city].filter(Boolean).join(' ')].filter(Boolean).join(', '), city: city || '' }
+    : null);
+  try {
+    const query = new URLSearchParams({ lat, lon: lng, limit: 1 });
+    const response = await fetch(`https://data.geopf.fr/geocodage/reverse?${query}`, { signal: AbortSignal.timeout(5000) });
+    const hit = response.ok && (await response.json()).features?.[0]?.properties;
+    if (hit) return write(hit.name, hit.postcode, hit.city);
+  } catch { /* OpenStreetMap prend le relais */ }
+  const a = (await nominatim('reverse', { lat, lon: lng, zoom: 18 }))?.address;
+  return a ? write([a.house_number, a.road].filter(Boolean).join(' '), a.postcode, a.city || a.town || a.village) : null;
 }

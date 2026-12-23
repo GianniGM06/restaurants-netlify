@@ -47,6 +47,12 @@ describe('formulaire', () => {
     expect(new Set(names(quick.split('<details>')[0]))).toEqual(new Set(['favorites', 'comment']));
     expect(names(quick).sort()).toEqual(names(template(base, options)).sort());
   });
+
+  it('un ajout commence par le lien Google Maps', () => {
+    const fields = names(template({}, { ...options, isNew: true }));
+    expect(fields[0]).toBe('googleMapsUrl');
+    expect(fields.slice().sort()).toEqual(names(template(base, options)).sort());
+  });
 });
 
 describe('cartes et fiche', () => {

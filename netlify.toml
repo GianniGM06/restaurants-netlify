@@ -23,7 +23,7 @@
     # Aucun script ni style inline, aucun CDN : tout est servi par le site.
     # img-src https: pour les photos externes et les tuiles OpenStreetMap.
     # Valeur mono-ligne obligatoire : un header multi-lignes fait planter `netlify dev`.
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://nominatim.openstreetmap.org https://data.geopf.fr; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 # Assets vendorés : cache long (on change le chemin si on change de version)
 [[headers]]

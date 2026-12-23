@@ -17,7 +17,7 @@ En ligne : https://gianni-resto.netlify.app
 | `public/js/photos.js` | Réduction et envoi des photos |
 | `public/js/import-photos.js` | Copie des photos Google Maps, une seule fois |
 | `public/js/favorites.js` | Aspects des coups de cœur et leur affichage |
-| `public/js/model.js`, `filters.js`, `geo.js` | Logique pure, testée |
+| `public/js/model.js`, `filters.js`, `geo.js`, `maps-link.js` | Logique pure, testée |
 | `public/js/html.js` | Gabarits `` html`…` `` : tout ce qui est interpolé est échappé |
 | `netlify/functions/lib/` | Connexion, transactions, authentification, validation |
 
@@ -29,6 +29,7 @@ En ligne : https://gianni-resto.netlify.app
 | `POST /api/photo` | token | Enregistre une photo JPEG, rend son adresse |
 | `GET /r/<id>` | public | L'appli ouverte sur un resto, avec son aperçu pour les messageries |
 | `GET /api/session` | token | Vérifie que le token peut modifier |
+| `POST /api/expand-maps-link` | token | Développe un lien court Google Maps |
 | `POST /api/upsert-restaurant` | token | Crée ou modifie une fiche |
 | `POST /api/save-favorites` | token | Pose ou retire un coup de cœur |
 | `POST /api/save-top` | token | Remplace le top 5 |
@@ -90,6 +91,12 @@ Une fois connecté : menu, « Récupérer les photos Google Maps ». L'appli dem
 3. Supprimer la clé dans Google Cloud une fois la copie finie.
 
 Les conditions de Google n'autorisent pas à conserver ces photos, et elles appartiennent à leurs auteurs. Pour en retirer une : « Modifier », puis l'enlever de la fiche.
+
+## Ajouter depuis Google Maps
+
+Dans Google Maps, « Partager » puis « Copier le lien ». Dans le carnet, « + » et coller : le nom, l'adresse, le quartier et la position se remplissent, la cuisine reste à préciser. Si le resto est déjà dans le carnet, le formulaire le dit.
+
+Un lien court ne contient rien : `expand-maps-link.mjs` demande à Google où il mène, puis `maps-link.js` lit le nom et la position dans l'adresse obtenue. Aucune clé, aucune page Google n'est lue. L'adresse postale est déduite de la position par la Base adresse nationale (OpenStreetMap hors de France) : le numéro peut être celui d'à côté. Essai du 23 décembre 2026 : dix liens sur dix.
 
 ## Partager un resto
 
