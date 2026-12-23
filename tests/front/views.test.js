@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { card, elsewhere, emptyState } from '../../public/js/views/list.js';
+import { template } from '../../public/js/views/editor.js';
 import { detailContent } from '../../public/js/views/detail.js';
 import { filterForm, quickChips } from '../../public/js/views/filters.js';
 import { topSection } from '../../public/js/views/top.js';
@@ -35,6 +36,17 @@ describe('aucune donnée saisie ne devient du HTML', () => {
     ['top 5', () => topSection([{ ...r, rank: 1 }], { canEdit: true, others: true })],
     ['coups de cœur', () => favoritesList([r])],
   ])('%s', (_, view) => expect(String(view())).not.toContain('<img src=x'));
+});
+
+describe('formulaire', () => {
+  const options = { title: 'Titre', status: 'tested', suggestions: { types: [], places: [] } };
+  const names = (markup) => [...String(markup).matchAll(/ name="(\w+)"/g)].map((m) => m[1]);
+
+  it('« Je l\'ai testé » ne montre que l\'essentiel, sans perdre un champ', () => {
+    const quick = String(template(base, { ...options, visitOnly: true }));
+    expect(new Set(names(quick.split('<details>')[0]))).toEqual(new Set(['favorites', 'comment']));
+    expect(names(quick).sort()).toEqual(names(template(base, options)).sort());
+  });
 });
 
 describe('cartes et fiche', () => {

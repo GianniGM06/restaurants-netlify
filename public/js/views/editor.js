@@ -3,7 +3,7 @@
    d'échec, rien de ce qui a été saisi n'est perdu. */
 
 import { html, icon, isPhotoUrl, isSafeHttpUrl, isStoredPhoto } from '../html.js';
-import { today } from '../format.js';
+import { plural, today } from '../format.js';
 import { ASPECTS } from '../favorites.js';
 import { buildRestaurant, needsGeocoding } from '../model.js';
 import { facet } from '../filters.js';
@@ -13,15 +13,11 @@ import { MAX_PHOTOS } from '../photos.js';
 
 const PRICES = [['€', 'moins de 20 €'], ['€€', '20 à 40 €'], ['€€€', '40 à 80 €'], ['€€€€', 'plus de 80 €']];
 
-function template(r, { title, status, suggestions, remaining }) {
+/** `visitOnly` : au retour du resto, ce qui s'y est passé d'abord ; le reste est replié. */
+export function template(r, { title, status, suggestions, remaining, visitOnly }) {
   const list = (id, values) => html`<datalist id="${id}">${values.map((v) => html`<option value="${v}"></option>`)}</datalist>`;
   const radio = (name, value, label, on, hint) => html`<label class="chip"><input type="radio" name="${name}" value="${value}"${on && html` checked`}>${label}${hint && html` <small>${hint}</small>`}</label>`;
-  return html`
-    <div class="sheet-head">
-      <h2 id="editor-title">${title}</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button>
-    </div>
-    <form class="sheet-body" id="editor-form" novalidate>
+  const identity = html`
       <fieldset><legend class="visually-hidden">Statut</legend><div class="wrap">
         ${radio('status', 'tested', 'Testé', status === 'tested')}
         ${radio('status', 'wishlist', 'Envie', status === 'wishlist')}
@@ -36,22 +32,32 @@ function template(r, { title, status, suggestions, remaining }) {
         ${PRICES.map(([value, hint]) => radio('priceRange', value, value, (r.priceRange || '€€') === value, hint))}
       </div></fieldset>
       <label class="field">Adresse<input name="address" autocomplete="off" placeholder="12 rue Oberkampf, Paris" value="${r.address}"><small>Sert à placer le resto sur la carte.</small></label>
-      <label class="field">Lien Google Maps<input name="googleMapsUrl" type="url" inputmode="url" placeholder="https://maps.app.goo.gl/…" value="${r.googleMapsUrl}"></label>
-
-      <fieldset data-for="tested"><legend>Coups de cœur</legend><div class="wrap toggles">
+      <label class="field">Lien Google Maps<input name="googleMapsUrl" type="url" inputmode="url" placeholder="https://maps.app.goo.gl/…" value="${r.googleMapsUrl}"></label>`;
+  const loves = html`<fieldset data-for="tested"><legend>Coups de cœur</legend><div class="wrap toggles">
         ${ASPECTS.map(({ key, label }) => html`<label class="chip"><input type="checkbox" name="favorites" value="${key}"${r.favorites?.includes(key) && html` checked`}>${label}</label>`)}
-      </div><p class="hint">Seulement ce qui t'a vraiment marqué.</p></fieldset>
-      <label class="field" data-for="wishlist">Pourquoi y aller<textarea name="reason" rows="2" placeholder="Recommandé par un ami">${r.reason}</textarea></label>
-      <label class="field">Commentaire<textarea name="comment" rows="4">${r.comment}</textarea></label>
-      <label class="field" data-for="tested">Date de la visite<input type="date" name="dateVisited" max="${today()}" value="${(r.dateVisited || '').slice(0, 10)}"></label>
-
+      </div><p class="hint">Seulement ce qui t'a vraiment marqué.</p></fieldset>`;
+  const reason = html`<label class="field" data-for="wishlist">Pourquoi y aller<textarea name="reason" rows="2" placeholder="Recommandé par un ami">${r.reason}</textarea></label>`;
+  const comment = (label, rows) => html`<label class="field">${label}<textarea name="comment" rows="${rows}">${r.comment}</textarea></label>`;
+  const visit = html`<label class="field" data-for="tested">Date de la visite<input type="date" name="dateVisited" max="${today()}" value="${(r.dateVisited || '').slice(0, 10)}"></label>`;
+  const addFiles = html`<label class="btn file"><input type="file" accept="image/*" multiple id="photo-files">${icon('image')}<span role="status">Ajouter des photos</span></label>`;
+  const addLink = html`<button type="button" class="link" id="add-photo">ou coller un lien</button>`;
+  return html`
+    <div class="sheet-head">
+      <h2 id="editor-title">${title}</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button>
+    </div>
+    <form class="sheet-body" id="editor-form" novalidate>
+      ${visitOnly ? html`${loves}${comment('Qu\'est-ce qu\'il faut y prendre ?', 3)}
+      <div class="photo-add">${addFiles}</div>
+      <details><summary>Le reste de la fiche</summary><div class="sheet-body">
+        ${visit}${identity}${reason}
+        <fieldset><legend>Photos</legend><div id="photo-rows"></div><div class="photo-add">${addLink}</div></fieldset>
+      </div></details>` : html`${identity}
+      ${loves}${reason}${comment('Commentaire', 4)}${visit}
       <fieldset><legend>Photos</legend>
         <div id="photo-rows"></div>
-        <div class="photo-add" id="photo-add">
-          <label class="btn file"><input type="file" accept="image/*" multiple id="photo-files">${icon('image')}<span role="status">Ajouter des photos</span></label>
-          <button type="button" class="link" id="add-photo">ou coller un lien</button>
-        </div>
-      </fieldset>
+        <div class="photo-add">${addFiles}${addLink}</div>
+      </fieldset>`}
       <p class="form-error" id="editor-error" role="alert" hidden></p>
     </form>
     <div class="sheet-foot">
@@ -83,6 +89,7 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved,
   dialog.innerHTML = template(existing || {}, {
     status,
     remaining,
+    visitOnly: becomesTested,
     title: becomesTested ? `Alors, ${existing.name} ?` : existing ? `Modifier ${existing.name}` : 'Ajouter un resto',
     suggestions: {
       types: facet(restaurants, 'type').map((f) => f.value),
@@ -96,6 +103,7 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved,
   const rows = dialog.querySelector('#photo-rows');
   // Copie : retirer une photo puis annuler ne doit pas toucher la fiche affichée
   let photos = (existing?.photos || []).map((p) => ({ url: p.url, comment: p.comment || '' }));
+  let added = 0;
   if (becomesTested || !existing) form.dateVisited.value = today();
 
   const values = () => ({
@@ -110,11 +118,13 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved,
   };
   const drawPhotos = () => {
     rows.innerHTML = photos.map(photoRow).join('');
-    dialog.querySelector('#photo-add').hidden = photos.length >= MAX_PHOTOS;
+    dialog.querySelectorAll('.photo-add').forEach((el) => { el.hidden = photos.length >= MAX_PHOTOS; });
   };
   const fail = (message, field) => {
     error.textContent = message;
     error.hidden = false;
+    const folded = field?.closest('details');
+    if (folded) folded.open = true; // un champ replié ne peut pas prendre le focus
     if (field) field.focus();
     else error.scrollIntoView({ block: 'center' });
   };
@@ -148,7 +158,9 @@ export function openEditor(existing, { status, restaurants, save, send, onSaved,
     const result = await send(files, (text) => { label.textContent = text; });
     photos.push(...result.uploaded);
     drawPhotos();
-    label.textContent = 'Ajouter des photos';
+    added += result.uploaded.length;
+    // Au retour du resto, la galerie est repliée : le bouton dit ce qui est parti
+    label.textContent = becomesTested && added > 0 ? plural(added, 'photo ajoutée', 'photos ajoutées') : 'Ajouter des photos';
     input.value = '';
     input.disabled = false;
     saveButton.disabled = false;

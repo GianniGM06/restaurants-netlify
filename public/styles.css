@@ -336,6 +336,10 @@ legend { margin-bottom: 8px; padding: 0; font-weight: 500; }
 .check input { width: 20px; height: 20px; accent-color: var(--fill); }
 .form-error { padding: 12px 14px; border: 1px solid var(--danger); border-radius: var(--radius); color: var(--danger); font-weight: 500; }
 textarea { resize: vertical; }
+.sheet-body summary { display: flex; align-items: center; min-height: 44px; color: var(--muted); font-weight: 500; cursor: pointer; }
+.sheet-body summary::after { content: '+'; margin-left: auto; font-size: 1.25rem; }
+.sheet-body [open] > summary::after { content: '−'; }
+.sheet-body .sheet-body { padding: 12px 0 0; }
 /* Composer le top 5, poser les coups de cœur */
 .picks li { display: flex; align-items: center; min-height: 56px; border-top: 1px solid var(--line); }
 .picks li:first-child { border-top: 0; }

@@ -66,4 +66,4 @@ export default async (request, context) => {
   }
 };
 
-export const config = { path: '/r/:id', method: 'GET' };
+export const config = { path: '/r/:id' };

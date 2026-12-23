@@ -70,6 +70,8 @@ Tous les restos testés sont bons : il n'y a pas de note. À la place :
 
 Une fois connecté, menu : « Mon top 5 » et « Mes coups de cœur » (tous les restos testés sur une page). Les coups de cœur se changent aussi depuis chaque fiche.
 
+Sur une envie, « Je l'ai testé » ne demande que l'essentiel : coups de cœur, ce qu'il faut y prendre (le commentaire de la fiche) et une photo. La date du jour est déjà mise, le reste est replié.
+
 Pour ajouter un aspect : `ASPECTS` dans `public/js/favorites.js` **et** dans `netlify/functions/lib/validate.js`.
 
 Les anciennes notes sur 5 restent dans la table `ratings`, que l'appli ne lit plus et ne modifie plus.
