@@ -4,7 +4,7 @@ import { getStore } from '@netlify/blobs';
 import { startBlobs } from './blobs.js';
 import backup, { KEPT } from '../../netlify/functions/weekly-backup.mjs';
 
-const row = { id: '1', name: 'Chez Test', type: 'français', status: 'tested', plats: '4.0', vins: null, accueil: '4.0', lieu: '4.0', latitude: null, longitude: null };
+const row = { id: '1', name: 'Chez Test', type: 'français', status: 'tested', favorites: ['lieu'], top_rank: 1, latitude: null, longitude: null };
 let rows;
 createRequire(import.meta.url)('../../netlify/functions/lib/db.js').setPoolForTesting({
   query: async (sql) => ({ rows: /FROM restaurants r/.test(sql) ? rows : [] }),
@@ -29,7 +29,7 @@ describe('sauvegarde hebdomadaire', () => {
     expect(kept).toHaveLength(KEPT);
     expect(kept[0]).toBe('restos-2027-01-18.json');
     const saved = await store().get(kept.at(-1), { type: 'json' });
-    expect(saved).toMatchObject({ confirmReplace: true, wishlist: [], tested: [{ name: 'Chez Test', winesNotTested: true }] });
+    expect(saved).toMatchObject({ confirmReplace: true, wishlist: [], tested: [{ name: 'Chez Test', favorites: ['lieu'], topRank: 1 }] });
   });
 
   it('carnet vide : rien n\'est écrit ni effacé', async () => {

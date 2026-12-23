@@ -1,6 +1,6 @@
 # Les restos de Gianni
 
-Carnet de restaurants personnel : les adresses testées et notées, celles à essayer, et la carte. Tout le monde peut lire, seul le propriétaire peut modifier.
+Carnet de restaurants personnel : les adresses testées, celles à essayer, et la carte. Tout le monde peut lire, seul le propriétaire peut modifier.
 
 En ligne : https://gianni-resto.netlify.app
 
@@ -16,7 +16,8 @@ En ligne : https://gianni-resto.netlify.app
 | `public/js/views/` | Liste, fiche, filtres, formulaire, carte |
 | `public/js/photos.js` | Réduction et envoi des photos |
 | `public/js/import-photos.js` | Copie des photos Google Maps, une seule fois |
-| `public/js/model.js`, `filters.js`, `rating.js`, `geo.js` | Logique pure, testée |
+| `public/js/favorites.js` | Aspects des coups de cœur et leur affichage |
+| `public/js/model.js`, `filters.js`, `geo.js` | Logique pure, testée |
 | `public/js/html.js` | Gabarits `` html`…` `` : tout ce qui est interpolé est échappé |
 | `netlify/functions/lib/` | Connexion, transactions, authentification, validation |
 
@@ -28,6 +29,8 @@ En ligne : https://gianni-resto.netlify.app
 | `POST /api/photo` | token | Enregistre une photo JPEG, rend son adresse |
 | `GET /api/session` | token | Vérifie que le token peut modifier |
 | `POST /api/upsert-restaurant` | token | Crée ou modifie une fiche |
+| `POST /api/save-favorites` | token | Pose ou retire un coup de cœur |
+| `POST /api/save-top` | token | Remplace le top 5 |
 | `POST /api/delete-restaurant` | token | Supprime une fiche |
 | `POST /api/save-restaurants` | token | **Remplace tout** le carnet (restauration) |
 
@@ -51,6 +54,20 @@ DATABASE_URL=postgres://…
 | --- | --- | --- |
 | `NETLIFY_DATABASE_URL` ou `DATABASE_URL` | Connexion Neon | aucune, obligatoire |
 | `ALLOWED_GITHUB_USERS` | Comptes GitHub autorisés à modifier, séparés par des virgules | `giannigm06` |
+
+## Top 5 et coups de cœur
+
+Tous les restos testés sont bons : il n'y a pas de note. À la place :
+
+- **Le top 5**, choisi à la main et rangé dans l'ordre. Il ouvre la page « Testés ».
+- **Les coups de cœur** : nourriture, boissons, accueil, lieu, prix. Une fiche peut n'en avoir aucun.
+- **Le commentaire**, sur la tuile et en tête de la fiche.
+
+Une fois connecté, menu : « Mon top 5 » et « Mes coups de cœur » (tous les restos testés sur une page). Les coups de cœur se changent aussi depuis chaque fiche.
+
+Pour ajouter un aspect : `ASPECTS` dans `public/js/favorites.js` **et** dans `netlify/functions/lib/validate.js`.
+
+Les anciennes notes sur 5 restent dans la table `ratings`, que l'appli ne lit plus et ne modifie plus.
 
 ## Photos
 

@@ -48,13 +48,10 @@ exports.handler = async (event, context) => {
         to_char(r.date_added, 'YYYY-MM-DD') AS date_added,
         to_char(r.date_visited, 'YYYY-MM-DD') AS date_visited,
         r.photos,
-        rt.plats,
-        rt.vins,
-        rt.accueil,
-        rt.lieu
+        r.favorites,
+        r.top_rank
       FROM restaurants r
         LEFT JOIN cuisine_types ct ON r.cuisine_type_id = ct.id
-        LEFT JOIN ratings rt ON r.id = rt.restaurant_id
         ORDER BY r.created_at DESC
     `;
 
@@ -101,17 +98,8 @@ exports.handler = async (event, context) => {
       }
 
       if (row.status === 'tested') {
-        // Ajouter les notes et la date de visite
-        // Convention : vins NULL en DB = "vins non testés" (pas de parseFloat(null) -> NaN)
-        if (row.plats !== null) {
-          restaurant.ratings = {
-            plats: parseFloat(row.plats),
-            vins: row.vins === null ? null : parseFloat(row.vins),
-            accueil: parseFloat(row.accueil),
-            lieu: parseFloat(row.lieu)
-          };
-          restaurant.winesNotTested = row.vins === null;
-        }
+        restaurant.favorites = row.favorites || [];
+        restaurant.topRank = row.top_rank;
         restaurant.dateVisited = row.date_visited;
         restaurant.photos = row.photos || [];
         tested.push(restaurant);

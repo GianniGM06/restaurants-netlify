@@ -1,7 +1,4 @@
-/* Mise en forme française des notes, distances et dates. */
-
-/** 4.43 -> « 4,4 » */
-export const formatNote = (value) => value.toFixed(1).replace('.', ',');
+/* Mise en forme française des distances, dates et lieux. */
 
 /** 0.35 -> « 350 m », 2.44 -> « 2,4 km » */
 export function formatDistance(km) {

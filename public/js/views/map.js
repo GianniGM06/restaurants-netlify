@@ -1,10 +1,13 @@
 /* Carte Leaflet, chargée seulement à la première ouverture. */
 
-import { html } from '../html.js';
-import { formatNote, formatDistance, plural } from '../format.js';
-import { ratingOf } from '../rating.js';
+import { html, icon } from '../html.js';
+import { formatDistance, plural } from '../format.js';
+import { favoritesLine } from '../favorites.js';
 import { distanceTo, mainArea } from '../geo.js';
-import { metaLine } from './list.js';
+import { metaLine, topLabel } from './list.js';
+
+/** Le numéro pour le top 5, sinon le même symbole que l'onglet. */
+const symbol = (r) => r.rank || icon(r.status === 'tested' ? 'utensils' : 'bookmark');
 
 let loading;
 function loadLeaflet() {
@@ -62,15 +65,14 @@ export class MapView {
     const placed = restaurants.filter((r) => r.coordinates);
 
     for (const r of placed) {
-      const rating = ratingOf(r);
-      const label = rating === null ? (r.status === 'tested' ? '–' : '') : formatNote(rating);
       const km = distanceTo(position, r);
       const marker = L.marker(r.coordinates, {
         title: r.name,
         alt: r.name,
-        icon: L.divIcon({ className: `pin ${r.status}`, html: `<span>${label}</span>`, iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -18] }),
+        zIndexOffset: r.rank ? 1000 : 0,
+        icon: L.divIcon({ className: `pin ${r.status}${r.rank ? ' top' : ''}`, html: String(html`<span>${symbol(r)}</span>`), iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -18] }),
       });
-      marker.bindPopup(String(html`<a class="pop" href="#resto-${r.id}"><span><strong>${r.name}</strong><small>${metaLine(r)}${km !== null && ` · ${formatDistance(km)}`}</small></span>${rating !== null && html`<b class="note">${formatNote(rating)}</b>`}</a>`), { closeButton: false });
+      marker.bindPopup(String(html`<a class="pop" href="#resto-${r.id}">${topLabel(r)}<strong>${r.name}</strong><small>${metaLine(r)}${km !== null && ` · ${formatDistance(km)}`}</small>${favoritesLine(r)}</a>`), { closeButton: false });
       marker.addTo(this.#layer);
       this.#markers.set(r.id, marker);
     }
@@ -105,10 +107,9 @@ export function mapKey(restaurants) {
 
 export function nearList(restaurants, position) {
   return html`${restaurants.filter((r) => r.coordinates).map((r) => {
-    const rating = ratingOf(r);
     const km = distanceTo(position, r);
     return html`<li><button type="button" data-focus="${r.id}">
-      <span class="dot ${r.status}">${rating !== null ? formatNote(rating) : r.status === 'tested' && '–'}</span>
+      <span class="dot ${r.status}">${symbol(r)}</span>
       <span class="near-text"><strong>${r.name}</strong><small>${metaLine(r)}</small></span>
       ${km !== null && html`<span class="km">${formatDistance(km)}</span>`}
     </button></li>`;

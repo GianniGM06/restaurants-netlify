@@ -15,11 +15,11 @@ const restaurants = [
 
 describe('fiches à compléter', () => {
   const list = [
-    { id: 1, status: 'tested', cuisine: 'à classer', address: 'x', photos: [{}], ratings: null },
+    { id: 1, status: 'tested', cuisine: 'à classer', address: 'x', photos: [{}] },
     { id: 2, status: 'wishlist', cuisine: 'grec', address: '', photos: [{}] },
-    { id: 3, status: 'tested', cuisine: 'grec', address: 'x', photos: [], ratings: { plats: 4, vins: 4, accueil: 4, lieu: 4 } },
+    { id: 3, status: 'tested', cuisine: 'grec', address: 'x', photos: [] },
   ];
-  it.each([[['cuisine'], [1]], [['note'], [1]], [['address'], [2]], [['photo'], [3]], [['address', 'photo'], [2, 3]]])('%o', (gaps, ids) => {
+  it.each([[['cuisine'], [1]], [['address'], [2]], [['photo'], [3]], [['address', 'photo'], [2, 3]]])('%o', (gaps, ids) => {
     expect(applyFilters(list, { ...emptyFilters(), gaps }).map((r) => r.id)).toEqual(ids);
   });
 });
@@ -109,22 +109,16 @@ describe('applyFilters', () => {
     expect(applyFilters(items, { ...emptyFilters(), query: 'roquette' }).map(r => r.id)).toEqual([2]);
   });
 
-  it('filtre par note minimale (les non-notés sont exclus)', () => {
+  it('filtre par coups de cœur : il faut les avoir tous', () => {
     const items = [
-      { id: 1, type: 't', location: 'l', ratings: { plats: 5, vins: 5, accueil: 5, lieu: 5 } },   // 5.0
-      { id: 2, type: 't', location: 'l', ratings: { plats: 3, vins: 3, accueil: 3, lieu: 3 } },   // 3.0
-      { id: 3, type: 't', location: 'l' },                                                        // wishlist
+      { id: 1, type: 't', location: 'l', favorites: ['nourriture', 'lieu'] },
+      { id: 2, type: 't', location: 'l', favorites: ['nourriture'] },
+      { id: 3, type: 't', location: 'l' },
     ];
-    expect(applyFilters(items, { ...emptyFilters(), minRating: 4 }).map(r => r.id)).toEqual([1]);
-    expect(applyFilters(items, { ...emptyFilters(), minRating: 3 }).map(r => r.id)).toEqual([1, 2]);
-    expect(applyFilters(items, emptyFilters())).toHaveLength(3);
-  });
-
-  it('minRating respecte la formule "vins non testés"', () => {
-    // (5×2 + 5×1.5 + 5×1) / 4.5 = 5.0 malgré vins null
-    const items = [{ id: 1, type: 't', location: 'l', winesNotTested: true,
-      ratings: { plats: 5, vins: null, accueil: 5, lieu: 5 } }];
-    expect(applyFilters(items, { ...emptyFilters(), minRating: 4.5 })).toHaveLength(1);
+    const ids = (favorites) => applyFilters(items, { ...emptyFilters(), favorites }).map(r => r.id);
+    expect(ids(['nourriture'])).toEqual([1, 2]);
+    expect(ids(['nourriture', 'lieu'])).toEqual([1]);
+    expect(ids([])).toHaveLength(3);
   });
 });
 
@@ -182,25 +176,19 @@ describe('hasActiveFilters', () => {
 
 describe('sortRestaurants', () => {
   const items = [
-    { id: 1, name: 'Zola',   dateAdded: '2024-01-10', ratings: { plats: 3, vins: 3, accueil: 3, lieu: 3 } },
-    { id: 2, name: 'Élan',   dateAdded: '2024-03-05', ratings: { plats: 5, vins: 5, accueil: 5, lieu: 5 } },
-    { id: 3, name: 'aubade', dateAdded: '2024-02-01' }, // wishlist : pas de notes
+    { id: 1, name: 'Zola',   dateAdded: '2024-01-10', favorites: ['lieu'] },
+    { id: 2, name: 'Élan',   dateAdded: '2024-03-05', favorites: ['lieu', 'prix'] },
+    { id: 3, name: 'aubade', dateAdded: '2024-02-01' }, // sans coup de cœur
   ];
 
   it('recent : date d\'ajout décroissante', () => {
     expect(sortRestaurants(items, 'recent').map(r => r.id)).toEqual([2, 3, 1]);
   });
 
-  it('rating : note décroissante, sans-notes en fin', () => {
-    expect(sortRestaurants(items, 'rating').map(r => r.id)).toEqual([2, 1, 3]);
-  });
-
-  it('rating : respecte winesNotTested / vins null', () => {
-    const wines = [
-      { id: 1, ratings: { plats: 3, vins: 5, accueil: 3, lieu: 3 } },              // (6+7.5+4.5+3)/6 = 3.5
-      { id: 2, ratings: { plats: 5, vins: null, accueil: 5, lieu: 5 } },           // sans vins = 5
-    ];
-    expect(sortRestaurants(wines, 'rating').map(r => r.id)).toEqual([2, 1]);
+  it('loved : le top dans l\'ordre, puis les plus de coups de cœur, puis les plus récents', () => {
+    expect(sortRestaurants(items, 'loved').map(r => r.id)).toEqual([2, 1, 3]);
+    const top = [...items, { id: 4, dateAdded: '2020-01-01', rank: 2 }, { id: 5, dateAdded: '2020-01-01', rank: 1 }, { id: 6, dateAdded: '2024-02-02' }];
+    expect(sortRestaurants(top, 'loved').map(r => r.id)).toEqual([5, 4, 2, 1, 6, 3]);
   });
 
   it('name : alphabétique insensible casse/accents', () => {
@@ -273,6 +261,6 @@ describe('recherche', () => {
 
 describe('countActiveFilters', () => {
   it('compte chaque critère, sans la recherche', () => {
-    expect(countActiveFilters({ cuisines: ['a', 'b'], prices: ['€'], locations: [], query: 'x', minRating: 4 })).toBe(4);
+    expect(countActiveFilters({ cuisines: ['a', 'b'], prices: ['€'], locations: [], query: 'x', favorites: ['lieu'] })).toBe(4);
   });
 });
