@@ -1,0 +1,578 @@
+/* Point d'entrée : état, navigation par l'adresse (#testes, #envies, #carte,
+   #resto-<id>) et branchement des vues. */
+
+import * as api from './api.js';
+import { auth } from './auth.js';
+import { applyFilters, emptyFilters, hasActiveFilters, sortRestaurants, toggleValue } from './filters.js';
+import { fromApi } from './model.js';
+import { plural, today } from './format.js';
+import { toast } from './toast.js';
+import { setupDialogs, confirmDialog } from './dialogs.js';
+import { card, emptyState, errorState, favorites, skeleton } from './views/list.js';
+import { detailContent } from './views/detail.js';
+import { filterForm, quickChips } from './views/filters.js';
+import { openEditor } from './views/editor.js';
+import { MapView, nearList } from './views/map.js';
+
+const $ = (id) => document.getElementById(id);
+const CACHE_KEY = 'carnet';
+const VIEWS = { '#testes': 'tested', '#envies': 'wishlist', '#carte': 'map' };
+const HASHES = { tested: '#testes', wishlist: '#envies', map: '#carte' };
+
+const state = {
+  restaurants: null, // null = pas encore chargé
+  raw: null, // dernière réponse de l'API, pour l'export
+  view: 'tested',
+  filters: emptyFilters(),
+  sort: 'recent',
+  position: null,
+  canEdit: false,
+  error: null,
+};
+const map = new MapView();
+let pendingFocus = null; // adresse à montrer dès que la carte est prête
+
+/* ===== Données ===== */
+
+function setData(json) {
+  state.raw = json;
+  state.restaurants = fromApi(json);
+  state.error = null;
+}
+
+async function load() {
+  try {
+    const json = await api.fetchRestaurants();
+    setData(json);
+    $('notice').hidden = true;
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(json)); } catch { /* stockage plein ou bloqué */ }
+    return true;
+  } catch (error) {
+    if (state.restaurants) {
+      $('notice').textContent = 'Pas de connexion : voici le carnet tel qu\'il était à ta dernière visite.';
+      $('notice').hidden = false;
+    } else {
+      state.error = error.message;
+    }
+    return false;
+  }
+}
+
+/** Affiche tout de suite le carnet de la dernière visite, puis le met à jour. */
+function loadCache() {
+  try {
+    const json = JSON.parse(localStorage.getItem(CACHE_KEY));
+    if (json) setData(json);
+  } catch {
+    localStorage.removeItem(CACHE_KEY);
+  }
+}
+
+const find = (id) => state.restaurants?.find((r) => r.id === id);
+
+/** Fiches de la vue en cours. La note minimale n'a pas de sens pour les envies. */
+function visible() {
+  const wish = state.view === 'wishlist';
+  const pool = state.view === 'map' ? state.restaurants : state.restaurants.filter((r) => r.status === state.view);
+  const filters = wish ? { ...state.filters, minRating: null } : state.filters;
+  return { pool, filters, list: sortRestaurants(applyFilters(pool, filters), state.sort, state.position) };
+}
+
+/* ===== Affichage ===== */
+
+function render() {
+  const { view, restaurants } = state;
+  document.body.dataset.view = view;
+  for (const tab of $('tabs').children) {
+    if (tab.dataset.view === view) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  document.querySelectorAll('[data-owner]').forEach((el) => { el.hidden = !state.canEdit; });
+  $('menu-login').hidden = state.canEdit;
+  $('menu-logout').hidden = !state.canEdit;
+  $('logout-label').textContent = `Se déconnecter (${auth.login})`;
+
+  const ready = restaurants !== null;
+  $('toolbar').hidden = !ready;
+  $('grid').hidden = view === 'map' && ready;
+  $('map-view').hidden = view !== 'map' || !ready;
+  document.querySelector('.list-head').hidden = !ready;
+  renderHero();
+
+  if (!ready) {
+    $('grid').innerHTML = String(state.error ? errorState(state.error) : skeleton());
+    return;
+  }
+
+  const { pool, filters, list } = visible();
+  $('chips').innerHTML = String(quickChips(filters, pool, { near: state.sort === 'distance', view }));
+  $('sort').value = state.sort;
+  $('count').textContent = plural(list.length, 'adresse');
+  if (view === 'map') renderMap(list);
+  else {
+    $('grid').innerHTML = list.length > 0
+      ? list.map((r) => card(r, state.position)).join('')
+      : String(emptyState({ view, filtered: hasActiveFilters(filters), canEdit: state.canEdit }));
+  }
+}
+
+function renderHero() {
+  const wish = state.view === 'wishlist';
+  $('hero').hidden = state.view === 'map';
+  $('hero-title').textContent = wish ? 'Mes envies' : 'Les restos de Gianni';
+  const count = (status) => state.restaurants.filter((r) => r.status === status).length;
+  if (!state.restaurants) $('hero-sub').textContent = state.error ? '' : 'J\'ouvre le carnet…';
+  else if (wish) $('hero-sub').textContent = `${plural(count('wishlist'), 'adresse')} que j'aimerais essayer.`;
+  else $('hero-sub').textContent = `${plural(count('tested'), 'adresse testée', 'adresses testées')}.`;
+  $('favorites').innerHTML = wish || !state.restaurants ? '' : String(favorites(state.restaurants));
+  if ($('favorites').children.length > 0) $('hero-sub').textContent += ' Mes préférées\u00a0:';
+}
+
+async function renderMap(list) {
+  $('near').innerHTML = String(nearList(list, state.position));
+  const unplaced = list.filter((r) => !r.coordinates).length;
+  $('unplaced').hidden = unplaced === 0;
+  $('unplaced').textContent = `${plural(unplaced, 'adresse')} sans position ${unplaced > 1 ? 'n\'apparaissent' : 'n\'apparaît'} pas ici.`;
+  $('geocode-btn').hidden = !state.canEdit || !state.restaurants.some((r) => !r.coordinates && r.address);
+  try {
+    await map.open($('map'));
+  } catch (error) {
+    toast(error.message, { type: 'error' });
+    return;
+  }
+  if (state.view !== 'map') return;
+  map.show(list, state.position);
+  if (pendingFocus) {
+    map.focus(pendingFocus);
+    pendingFocus = null;
+  }
+}
+
+/* ===== Navigation ===== */
+
+let openedFromApp = false; // y a-t-il une page du carnet derrière la fiche ?
+
+function route() {
+  const { hash } = window.location;
+  const id = hash.match(/^#resto-(\d+)$/)?.[1];
+  const dialog = $('detail');
+
+  if (!id) {
+    openedFromApp = true;
+    const view = VIEWS[hash] || 'tested';
+    if (dialog.open) dialog.close();
+    if (view !== state.view) {
+      state.view = view;
+      render();
+      window.scrollTo(0, 0);
+    }
+    return;
+  }
+  if (!state.restaurants) return; // reprise après le chargement
+  const restaurant = find(id);
+  if (!restaurant) {
+    if (dialog.open) dialog.close();
+    toast('Cette adresse n\'est plus dans le carnet.');
+    history.replaceState(null, '', HASHES[state.view]);
+    return;
+  }
+  if (!openedFromApp && state.view !== 'map') {
+    state.view = restaurant.status;
+    render();
+  }
+  drawDetail(restaurant);
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+function drawDetail(restaurant) {
+  $('detail').dataset.id = restaurant.id;
+  $('detail').innerHTML = String(detailContent(restaurant, state));
+}
+
+/** Fermer la fiche ramène à la page d'avant, comme le bouton Retour. */
+function leaveDetail() {
+  if (!window.location.hash.startsWith('#resto-')) return;
+  if (openedFromApp) history.back();
+  else {
+    history.replaceState(null, '', HASHES[state.view]);
+    openedFromApp = true;
+  }
+}
+
+function goTo(view) {
+  window.location.hash = HASHES[view];
+}
+
+/* ===== Position ===== */
+
+function setPosition(position, label) {
+  state.position = position;
+  state.sort = 'distance';
+  if (label) $('around').value = label;
+  render();
+}
+
+function locate() {
+  if (!navigator.geolocation) return toast('Ce navigateur ne donne pas ta position. Saisis une adresse sur la carte.', { type: 'error' });
+  toast('Je cherche ta position…');
+  navigator.geolocation.getCurrentPosition(
+    async ({ coords }) => {
+      const position = { lat: coords.latitude, lng: coords.longitude };
+      setPosition(position, 'Ma position');
+      const address = await api.reverseGeocode(position);
+      // Ne pas écraser une adresse saisie entre-temps
+      if (address && state.position === position) $('around').value = address;
+    },
+    (error) => {
+      render(); // remet le tri affiché en accord avec l'état
+      toast(error.code === 1
+        ? 'Position refusée. Tu peux saisir une adresse sur la carte.'
+        : 'Position introuvable. Tu peux saisir une adresse sur la carte.', { type: 'error' });
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+  );
+}
+
+async function searchAround(event) {
+  event.preventDefault();
+  const query = $('around').value.trim();
+  if (!query) {
+    state.position = null;
+    if (state.sort === 'distance') state.sort = 'recent';
+    return render();
+  }
+  const position = await api.geocodeAddress(query);
+  if (position) setPosition(position);
+  else toast('Adresse introuvable. Ajoute la ville ou le code postal.', { type: 'error' });
+}
+
+/* ===== Écritures (propriétaire) ===== */
+
+/** Un refus d'accès en pleine édition ramène à la lecture, avec un message clair. */
+async function write(operation) {
+  try {
+    return await operation();
+  } catch (error) {
+    if (error.status === 401 || error.status === 403) {
+      auth.signOut();
+      state.canEdit = false;
+      render();
+      error.message = 'Ta connexion a expiré. Reconnecte-toi depuis le menu.';
+    }
+    throw error;
+  }
+}
+
+function replaceLocal(restaurant) {
+  state.restaurants = [restaurant, ...state.restaurants.filter((r) => r.id !== restaurant.id)];
+}
+
+async function saveRestaurant(restaurant) {
+  await write(() => api.upsertRestaurant(restaurant, auth.token));
+  replaceLocal(restaurant);
+}
+
+/** Relit le serveur sans bloquer l'affichage, qui montre déjà le résultat. */
+async function refreshSilently() {
+  if (await load()) render();
+}
+
+function edit(existing, status) {
+  openEditor(existing, {
+    status,
+    restaurants: state.restaurants,
+    save: saveRestaurant,
+    onSaved(restaurant, { unplaced }) {
+      const { hash } = window.location;
+      if (hash === `#resto-${restaurant.id}`) drawDetail(restaurant);
+      else if (state.view !== 'map' && state.view !== restaurant.status) goTo(restaurant.status);
+      render();
+      toast(unplaced
+        ? `${restaurant.name} est enregistré, mais son adresse est introuvable sur la carte.`
+        : `${restaurant.name} est enregistré.`, { type: unplaced ? 'info' : 'success' });
+      refreshSilently();
+    },
+  });
+}
+
+async function remove(restaurant) {
+  const confirmed = await confirmDialog({
+    title: `Supprimer ${restaurant.name} ?`,
+    text: 'La fiche, ses notes et ses photos quitteront le carnet.',
+    action: 'Supprimer',
+  });
+  if (!confirmed) return;
+  try {
+    await write(() => api.deleteRestaurant(restaurant.id, auth.token));
+  } catch (error) {
+    toast(error.message, { type: 'error', duration: 8000 });
+    return;
+  }
+  state.restaurants = state.restaurants.filter((r) => r.id !== restaurant.id);
+  $('detail').close();
+  render();
+  toast(`${restaurant.name} est supprimé.`, {
+    duration: 10000,
+    action: {
+      label: 'Annuler',
+      async onClick() {
+        try {
+          await saveRestaurant(restaurant);
+          render();
+          toast(`${restaurant.name} est de retour.`, { type: 'success' });
+        } catch (error) {
+          toast(error.message, { type: 'error', duration: 8000 });
+        }
+      },
+    },
+  });
+}
+
+/** Situe les fiches qui ont une adresse sans position. Nominatim : une requête par seconde au plus. */
+async function geocodeMissing() {
+  const button = $('geocode-btn');
+  const targets = state.restaurants.filter((r) => !r.coordinates && r.address);
+  button.disabled = true;
+  let found = 0;
+  try {
+    for (const [i, r] of targets.entries()) {
+      button.textContent = `Recherche ${i + 1} sur ${targets.length}…`;
+      const coordinates = await api.geocodeAddress(r.address);
+      if (coordinates) {
+        await saveRestaurant({ ...r, coordinates });
+        found++;
+      }
+      if (i < targets.length - 1) await new Promise((resolve) => setTimeout(resolve, 1100));
+    }
+    toast(`${plural(found, 'adresse située', 'adresses situées')} sur ${targets.length}.`, { type: found ? 'success' : 'info' });
+  } catch (error) {
+    toast(error.message, { type: 'error', duration: 8000 });
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Situer les adresses manquantes';
+    render();
+  }
+}
+
+/* ===== Menu ===== */
+
+const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+
+function exportData() {
+  // « confirmReplace » : le fichier se renvoie tel quel à /api/save-restaurants
+  const { tested, wishlist, cuisineTypes } = state.raw;
+  const payload = { exportedAt: new Date().toISOString(), confirmReplace: true, tested, wishlist, cuisineTypes };
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+  link.download = `restos-${today()}.json`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+  toast(`Sauvegarde de ${plural(tested.length + wishlist.length, 'adresse')} téléchargée.`, { type: 'success' });
+}
+
+const MENU = {
+  about: () => $('about').showModal(),
+  theme() {
+    const next = isDark() ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('theme', next);
+  },
+  async refresh() {
+    const ok = await load();
+    render();
+    toast(ok ? 'Le carnet est à jour.' : 'Le serveur est injoignable.', { type: ok ? 'success' : 'error' });
+  },
+  async export() {
+    // Une sauvegarde doit partir du serveur, pas d'une copie locale périmée
+    if (await load()) { render(); exportData(); } else toast('Le serveur est injoignable : sauvegarde impossible pour le moment.', { type: 'error' });
+  },
+  login: () => $('login').showModal(),
+  logout() {
+    auth.signOut();
+    state.canEdit = false;
+    render();
+    toast('Tu es déconnecté.');
+  },
+};
+
+async function signIn(event) {
+  event.preventDefault();
+  const button = $('login-submit');
+  $('login-error').hidden = true;
+  button.disabled = true;
+  try {
+    await auth.signIn($('login-token').value.trim(), $('login-remember').checked);
+    state.canEdit = true;
+    $('login-token').value = '';
+    $('login').close();
+    render();
+    toast('Tu peux modifier le carnet.', { type: 'success' });
+  } catch (error) {
+    $('login-error').textContent = error.message;
+    $('login-error').hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/* ===== Fiche ===== */
+
+async function share(restaurant) {
+  const url = `${window.location.origin}${window.location.pathname}#resto-${restaurant.id}`;
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    await navigator.share({ title: restaurant.name, url }).catch(() => {}); // partage annulé
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Lien copié.', { type: 'success' });
+  } catch {
+    toast(url, { duration: 10000 });
+  }
+}
+
+const DETAIL_ACTIONS = {
+  map(r) {
+    pendingFocus = r.id;
+    state.filters = emptyFilters();
+    $('search').value = '';
+    if (state.view === 'map') { $('detail').close(); render(); } else goTo('map');
+  },
+  share,
+  edit: (r) => edit(r, r.status),
+  tested: (r) => edit(r, 'tested'),
+  delete: remove,
+};
+
+/* ===== Filtres ===== */
+
+function setFilter(field, value) {
+  if (field === 'minRating') state.filters.minRating = state.filters.minRating === Number(value) ? null : Number(value);
+  else state.filters[field] = toggleValue(state.filters[field], value);
+  render();
+}
+
+function clearFilters() {
+  state.filters = emptyFilters();
+  $('search').value = '';
+  render();
+}
+
+function drawFilterPanel() {
+  const { pool, filters, list } = visible();
+  $('filters-form').innerHTML = String(filterForm(filters, pool, state));
+  $('filters-apply').textContent = `Voir ${plural(list.length, 'adresse')}`;
+}
+
+/* ===== Branchements (une seule fois, par délégation) ===== */
+
+function setup() {
+  setupDialogs();
+  window.addEventListener('hashchange', route);
+
+  $('skip-link').addEventListener('click', (e) => { e.preventDefault(); $('contenu').focus(); });
+  $('search').addEventListener('input', (e) => { state.filters.query = e.target.value; render(); });
+  $('sort').addEventListener('change', (e) => {
+    if (e.target.value === 'distance' && !state.position) return locate();
+    state.sort = e.target.value;
+    render();
+  });
+
+  $('chips').addEventListener('click', (e) => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    if (button.dataset.open) {
+      drawFilterPanel();
+      $('filters').showModal();
+    } else if ('near' in button.dataset) {
+      if (state.sort === 'distance') { state.sort = 'recent'; render(); }
+      else if (state.position) { state.sort = 'distance'; render(); }
+      else locate();
+    } else {
+      const { field, value } = button.dataset;
+      setFilter(field, value);
+      // La pastille a été redessinée : on rend le focus à sa remplaçante
+      document.querySelector(`#chips [data-field="${field}"][data-value="${CSS.escape(value)}"]`)?.focus();
+    }
+  });
+
+  $('filters-form').addEventListener('change', (e) => {
+    const { name, value } = e.target;
+    setFilter(name, value);
+    drawFilterPanel();
+    $('filters-form').querySelector(`[name="${name}"][value="${CSS.escape(value)}"]`)?.focus();
+  });
+  $('filters-clear').addEventListener('click', () => { clearFilters(); drawFilterPanel(); });
+
+  $('grid').addEventListener('click', (e) => {
+    const action = e.target.closest('[data-action]')?.dataset.action;
+    if (action === 'clear') clearFilters();
+    else if (action === 'add') edit(null, state.view);
+    else if (action === 'retry') start();
+  });
+
+  $('detail').addEventListener('close', leaveDetail);
+  $('detail').addEventListener('click', (e) => {
+    const slide = e.target.closest('[data-slide]');
+    if (slide) {
+      const slides = $('detail').querySelector('.slides');
+      slides.scrollTo({ left: slides.clientWidth * Number(slide.dataset.slide) });
+      return;
+    }
+    const action = e.target.closest('[data-action]')?.dataset.action;
+    const restaurant = find($('detail').dataset.id);
+    if (action && restaurant) DETAIL_ACTIONS[action](restaurant);
+  });
+
+  $('add-btn').addEventListener('click', () => edit(null, state.view === 'wishlist' ? 'wishlist' : 'tested'));
+  $('menu-btn').addEventListener('click', () => {
+    $('theme-label').textContent = isDark() ? 'Thème clair' : 'Thème sombre';
+    $('menu').showModal();
+  });
+  $('menu').addEventListener('click', (e) => {
+    const action = e.target.closest('[data-menu]')?.dataset.menu;
+    if (!action) return;
+    $('menu').close();
+    MENU[action]();
+  });
+  $('login-form').addEventListener('submit', signIn);
+
+  $('locate-btn').addEventListener('click', locate);
+  $('around-form').addEventListener('submit', searchAround);
+  $('geocode-btn').addEventListener('click', geocodeMissing);
+  $('near').addEventListener('click', (e) => {
+    const id = e.target.closest('[data-focus]')?.dataset.focus;
+    if (!id) return;
+    map.focus(id);
+    $('map').scrollIntoView({ block: 'nearest' });
+  });
+
+  // Photo introuvable : on la retire, l'assiette dessous prend le relais.
+  // En phase de capture, car l'événement error ne remonte pas.
+  document.addEventListener('error', (e) => {
+    if (!(e.target instanceof HTMLImageElement) || e.target.closest('.leaflet-container')) return;
+    (e.target.closest('.slides figure, .thumbs button') || e.target).remove();
+  }, true);
+}
+
+async function start() {
+  state.error = null;
+  render();
+  await load();
+  render();
+  route();
+}
+
+setup();
+state.view = VIEWS[window.location.hash] || 'tested';
+openedFromApp = !window.location.hash.startsWith('#resto-');
+loadCache();
+if (state.restaurants) route();
+start();
+auth.restore().then((ok) => {
+  if (!ok) return;
+  state.canEdit = true;
+  render();
+  if ($('detail').open) drawDetail(find($('detail').dataset.id));
+});

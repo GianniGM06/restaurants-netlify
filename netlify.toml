@@ -2,6 +2,9 @@
   publish = "public"
   functions = "netlify/functions"
 
+[build.environment]
+  NODE_VERSION = "22"
+
 # ALLOWED_GITHUB_USERS (logins autorisés en écriture, séparés par des virgules)
 # peut être défini dans le dashboard Netlify — défaut : giannigm06
 
@@ -17,12 +20,10 @@
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(self), camera=(), microphone=()"
-    # Scripts : aucun inline (handlers en addEventListener, thème dans theme-init.js)
-    # et aucun CDN (Bootstrap/Icons/Leaflet auto-hébergés dans /vendor).
-    # style 'unsafe-inline' conservé pour les attributs style des templates.
-    # img-src https: nécessaire pour les photos externes (Unsplash, Imgur…) et les tuiles OSM.
-    # NB : valeur mono-ligne obligatoire — un header multi-lignes fait planter `netlify dev`.
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self'; connect-src 'self' https://api.github.com https://nominatim.openstreetmap.org; worker-src 'none'; frame-ancestors 'none'"
+    # Aucun script ni style inline, aucun CDN : tout est servi par le site.
+    # img-src https: pour les photos externes et les tuiles OpenStreetMap.
+    # Valeur mono-ligne obligatoire : un header multi-lignes fait planter `netlify dev`.
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 # Assets vendorés : cache long (on change le chemin si on change de version)
 [[headers]]

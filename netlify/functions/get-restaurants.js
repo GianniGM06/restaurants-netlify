@@ -27,9 +27,8 @@ exports.handler = async (event, context) => {
     };
   }
 
-  const client = getPool();
-
   try {
+    const client = getPool();
     const restaurantsQuery = `
       SELECT 
         r.id,
@@ -46,8 +45,8 @@ exports.handler = async (event, context) => {
         r.comment,
         r.status,
         r.reason,
-        r.date_added,
-        r.date_visited,
+        to_char(r.date_added, 'YYYY-MM-DD') AS date_added,
+        to_char(r.date_visited, 'YYYY-MM-DD') AS date_visited,
         r.photos,
         rt.plats,
         rt.vins,
@@ -59,8 +58,6 @@ exports.handler = async (event, context) => {
         ORDER BY r.created_at DESC
     `;
 
-    const restaurantsResult = await client.query(restaurantsQuery);
-
     // Récupérer les types de cuisine
     const cuisineTypesQuery = `
       SELECT name, emoji 
@@ -68,12 +65,13 @@ exports.handler = async (event, context) => {
       ORDER BY name
     `;
 
-    const cuisineTypesResult = await client.query(cuisineTypesQuery);
-
-    // Vraie date de dernière modification (pas l'heure de la requête)
-    const lastUpdatedResult = await client.query(
-      'SELECT GREATEST(MAX(created_at), MAX(updated_at)) AS last_updated FROM restaurants'
-    );
+    // Les trois lectures partent en même temps ; last_updated est la vraie date
+    // de dernière modification, pas l'heure de la requête
+    const [restaurantsResult, cuisineTypesResult, lastUpdatedResult] = await Promise.all([
+      client.query(restaurantsQuery),
+      client.query(cuisineTypesQuery),
+      client.query('SELECT GREATEST(MAX(created_at), MAX(updated_at)) AS last_updated FROM restaurants'),
+    ]);
     const lastUpdated = lastUpdatedResult.rows[0]?.last_updated || null;
 
     // Traiter les données des restaurants
@@ -88,14 +86,14 @@ exports.handler = async (event, context) => {
         location: row.location,
         address: row.address,
         priceRange: row.price_range,
-        photo: row.photo_url,  // ✅ CORRECTION : Utiliser photo_url au lieu de photo
+        photo: row.photo_url,
         googleMapsUrl: row.google_maps_url,
         comment: row.comment,
         dateAdded: row.date_added
       };
 
       // Ajouter les coordonnées si elles existent
-      if (row.latitude && row.longitude) {
+      if (row.latitude !== null && row.longitude !== null) {
         restaurant.coordinates = {
           lat: parseFloat(row.latitude),
           lng: parseFloat(row.longitude)
@@ -162,8 +160,7 @@ exports.handler = async (event, context) => {
       statusCode: 500,
       headers,
       body: JSON.stringify({ 
-        error: 'Erreur serveur', 
-        message: error.message 
+        error: 'Erreur serveur'
       })
     };
   }

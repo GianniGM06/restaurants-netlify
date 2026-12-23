@@ -1,0 +1,75 @@
+import { describe, it, expect } from 'vitest';
+import { buildRestaurant, fromApi, mapsUrl, needsGeocoding } from '../../public/js/model.js';
+
+const values = {
+  status: 'tested', name: ' Chez Test ', type: 'Bistrot', location: '11ème', address: '12 rue X',
+  priceRange: '€€', googleMapsUrl: '', comment: '', reason: '', dateVisited: '2025-07-14',
+  winesNotTested: false, ratings: { plats: 4, vins: 3, accueil: 5, lieu: 4 }, photos: [],
+};
+const context = { id: '99', today: '2026-01-01' };
+const existing = {
+  id: '7', status: 'tested', address: '12 rue X', dateAdded: '2025-06-02', dateVisited: '2025-07-14',
+  coordinates: { lat: 48.8, lng: 2.3 },
+};
+
+describe('buildRestaurant', () => {
+  it('modifier conserve l\'identifiant, la date d\'ajout, la date de visite et la position', () => {
+    expect(buildRestaurant(values, existing, context)).toMatchObject({
+      id: '7', dateAdded: '2025-06-02', dateVisited: '2025-07-14', coordinates: existing.coordinates,
+    });
+  });
+
+  it('ajouter prend le nouvel identifiant et nettoie les champs', () => {
+    expect(buildRestaurant(values, null, context)).toMatchObject({
+      id: '99', dateAdded: '2026-01-01', name: 'Chez Test', type: 'bistrot', coordinates: null,
+    });
+  });
+
+  it('vins non goûtés : note nulle, quel que soit le curseur', () => {
+    const r = buildRestaurant({ ...values, winesNotTested: true }, null, context);
+    expect(r.ratings.vins).toBeNull();
+  });
+
+  it('une envie n\'a ni notes ni date de visite', () => {
+    const r = buildRestaurant({ ...values, status: 'wishlist', reason: 'Paul' }, null, context);
+    expect(r).toMatchObject({ reason: 'Paul' });
+    expect(r.ratings).toBeUndefined();
+    expect(r.dateVisited).toBeUndefined();
+  });
+});
+
+describe('needsGeocoding', () => {
+  it('seulement si l\'adresse change ou n\'a jamais été située', () => {
+    expect(needsGeocoding(buildRestaurant(values, existing, context), existing)).toBe(false);
+    expect(needsGeocoding(buildRestaurant({ ...values, address: '1 rue Y' }, existing, context), existing)).toBe(true);
+    expect(needsGeocoding(buildRestaurant(values, null, context), null)).toBe(true);
+    expect(needsGeocoding(buildRestaurant({ ...values, address: '' }, existing, context), existing)).toBe(false);
+  });
+});
+
+describe('fromApi', () => {
+  const json = (r) => ({ tested: [{ id: 1, ...r }], wishlist: [] });
+
+  it('l\'ancienne photo isolée devient la couverture de la galerie', () => {
+    const [r] = fromApi(json({ photo: 'https://a.fr/1.jpg', photos: [{ url: 'https://a.fr/2.jpg', comment: '' }] }));
+    expect(r.photos.map((p) => p.url)).toEqual(['https://a.fr/1.jpg', 'https://a.fr/2.jpg']);
+    expect(r).toMatchObject({ id: '1', status: 'tested', photo: null });
+  });
+
+  it('sans doublon si elle est déjà dans la galerie', () => {
+    const [r] = fromApi(json({ photo: 'https://a.fr/2.jpg', photos: [{ url: 'https://a.fr/1.jpg' }, { url: 'https://a.fr/2.jpg' }] }));
+    expect(r.photos.map((p) => p.url)).toEqual(['https://a.fr/2.jpg', 'https://a.fr/1.jpg']);
+  });
+
+  it('écarte les photos dont le lien n\'est pas http(s)', () => {
+    expect(fromApi(json({ photo: 'javascript:alert(1)', photos: [{ url: 'data:x' }, null] }))[0].photos).toEqual([]);
+  });
+});
+
+describe('mapsUrl', () => {
+  it('garde un lien sûr, sinon cherche par nom et adresse', () => {
+    expect(mapsUrl({ name: 'A', googleMapsUrl: 'https://maps.app.goo.gl/x' })).toBe('https://maps.app.goo.gl/x');
+    expect(mapsUrl({ name: 'Chez A', address: '1 rue B', googleMapsUrl: 'javascript:alert(1)' }))
+      .toBe('https://www.google.com/maps/search/?api=1&query=Chez%20A%201%20rue%20B');
+  });
+});

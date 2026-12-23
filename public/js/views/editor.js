@@ -1,0 +1,196 @@
+/* Formulaire unique : ajouter, modifier, ou passer une envie en « testé ».
+   Il ne se ferme qu'une fois l'enregistrement confirmé par le serveur : en cas
+   d'échec, rien de ce qui a été saisi n'est perdu. */
+
+import { html, icon, isSafeHttpUrl } from '../html.js';
+import { formatNote, today } from '../format.js';
+import { CRITERIA, calculateRating } from '../rating.js';
+import { buildRestaurant, needsGeocoding } from '../model.js';
+import { facet } from '../filters.js';
+import { geocodeAddress } from '../api.js';
+import { confirmDialog } from '../dialogs.js';
+
+const PRICES = [['€', 'moins de 20 €'], ['€€', '20 à 40 €'], ['€€€', '40 à 80 €'], ['€€€€', 'plus de 80 €']];
+const DEFAULT_NOTE = 4;
+const MAX_PHOTOS = 10;
+
+function template(r, { title, status, suggestions }) {
+  const note = (key) => r.ratings?.[key] ?? DEFAULT_NOTE;
+  const list = (id, values) => html`<datalist id="${id}">${values.map((v) => html`<option value="${v}"></option>`)}</datalist>`;
+  const radio = (name, value, label, on, hint) => html`<label class="chip"><input type="radio" name="${name}" value="${value}"${on && html` checked`}>${label}${hint && html` <small>${hint}</small>`}</label>`;
+  return html`
+    <div class="sheet-head">
+      <h2 id="editor-title">${title}</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button>
+    </div>
+    <form class="sheet-body" id="editor-form" novalidate>
+      <fieldset><legend class="visually-hidden">Statut</legend><div class="wrap">
+        ${radio('status', 'tested', 'Testé', status === 'tested')}
+        ${radio('status', 'wishlist', 'Envie', status === 'wishlist')}
+      </div></fieldset>
+      <label class="field">Nom<input name="name" required maxlength="255" value="${r.name}"></label>
+      <div class="pair">
+        <label class="field">Cuisine<input name="type" required maxlength="100" list="types" autocomplete="off" autocapitalize="none" value="${r.type}"></label>
+        <label class="field">Lieu<input name="location" required maxlength="255" list="places" autocomplete="off" placeholder="11ème arrondissement" value="${r.location}"></label>
+      </div>
+      ${list('types', suggestions.types)}${list('places', suggestions.places)}
+      <fieldset><legend>Prix par personne</legend><div class="wrap">
+        ${PRICES.map(([value, hint]) => radio('priceRange', value, value, (r.priceRange || '€€') === value, hint))}
+      </div></fieldset>
+      <label class="field">Adresse<input name="address" autocomplete="off" placeholder="12 rue Oberkampf, Paris" value="${r.address}"><small>Sert à placer le resto sur la carte.</small></label>
+      <label class="field">Lien Google Maps<input name="googleMapsUrl" type="url" inputmode="url" placeholder="https://maps.app.goo.gl/…" value="${r.googleMapsUrl}"></label>
+
+      <section data-for="tested" class="rate">
+        <div class="rate-head"><h3>Notes</h3><p><output id="final-note"></output> sur 5</p></div>
+        ${CRITERIA.map(({ key, label }) => html`<label class="slider"><span>${label}</span>
+          <input type="range" name="${key}" min="1" max="5" step="0.5" value="${note(key)}"><output data-note="${key}"></output></label>`)}
+        <label class="check"><input type="checkbox" name="winesNotTested"${r.winesNotTested && html` checked`}> Je n'ai pas goûté les vins</label>
+        <label class="field">Date de la visite<input type="date" name="dateVisited" max="${today()}" value="${(r.dateVisited || '').slice(0, 10)}"></label>
+      </section>
+      <label class="field" data-for="wishlist">Pourquoi y aller<textarea name="reason" rows="2" placeholder="Recommandé par un ami">${r.reason}</textarea></label>
+      <label class="field">Commentaire<textarea name="comment" rows="4">${r.comment}</textarea></label>
+
+      <fieldset><legend>Photos</legend>
+        <div id="photo-rows"></div>
+        <button type="button" class="btn" id="add-photo">${icon('image')}Ajouter une photo par lien</button>
+      </fieldset>
+      <p class="form-error" id="editor-error" role="alert" hidden></p>
+    </form>
+    <div class="sheet-foot">
+      <button type="button" class="btn" data-close>Annuler</button>
+      <button type="submit" class="btn primary" form="editor-form" id="editor-save">Enregistrer</button>
+    </div>`;
+}
+
+const photoRow = (p, i) => html`<div class="photo-row" data-index="${i}">
+  <div class="photo-thumb">${isSafeHttpUrl(p.url) && html`<img src="${p.url}" alt="">`}</div>
+  <div class="photo-fields">
+    <input type="url" inputmode="url" data-key="url" value="${p.url}" placeholder="https://…" aria-label="Lien de la photo ${i + 1}">
+    <input data-key="comment" value="${p.comment}" placeholder="Légende (facultatif)" aria-label="Légende de la photo ${i + 1}">
+    <div class="photo-actions">
+      ${i === 0 ? html`<small>Photo de couverture</small>` : html`<button type="button" class="link" data-photo="first">Mettre en couverture</button>`}
+      <button type="button" class="link danger-text" data-photo="remove">Retirer</button>
+    </div>
+  </div></div>`;
+
+/**
+ * @param {object|null} existing fiche modifiée, null pour un ajout
+ * @param {{ status: string, restaurants: object[], save: (r: object) => Promise<void>, onSaved: (r: object, info: { unplaced: boolean }) => void }} options
+ */
+export function openEditor(existing, { status, restaurants, save, onSaved }) {
+  const dialog = document.getElementById('editor');
+  const becomesTested = existing?.status === 'wishlist' && status === 'tested';
+  dialog.innerHTML = template(existing || {}, {
+    status,
+    title: becomesTested ? `Alors, ${existing.name} ?` : existing ? `Modifier ${existing.name}` : 'Ajouter un resto',
+    suggestions: {
+      types: facet(restaurants, 'type').map((f) => f.value),
+      places: facet(restaurants, 'location').map((f) => f.value),
+    },
+  });
+
+  const form = dialog.querySelector('form');
+  const error = dialog.querySelector('#editor-error');
+  const saveButton = dialog.querySelector('#editor-save');
+  const rows = dialog.querySelector('#photo-rows');
+  // Copie : retirer une photo puis annuler ne doit pas toucher la fiche affichée
+  let photos = (existing?.photos || []).map((p) => ({ url: p.url, comment: p.comment || '' }));
+  if (becomesTested || !existing) form.dateVisited.value = today();
+
+  const values = () => ({
+    ...Object.fromEntries(['status', 'name', 'type', 'location', 'address', 'priceRange', 'googleMapsUrl', 'comment', 'reason', 'dateVisited']
+      .map((name) => [name, form.elements[name].value])),
+    winesNotTested: form.winesNotTested.checked,
+    ratings: Object.fromEntries(CRITERIA.map(({ key }) => [key, Number(form.elements[key].value)])),
+    photos,
+  });
+
+  const refresh = () => {
+    const v = values();
+    dialog.querySelectorAll('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== v.status; });
+    form.vins.disabled = v.winesNotTested;
+    for (const { key } of CRITERIA) {
+      const skipped = key === 'vins' && v.winesNotTested;
+      dialog.querySelector(`[data-note="${key}"]`).textContent = skipped ? '–' : formatNote(v.ratings[key]);
+    }
+    dialog.querySelector('#final-note').textContent = formatNote(calculateRating(v.ratings, v.winesNotTested));
+  };
+  const drawPhotos = () => {
+    rows.innerHTML = photos.map(photoRow).join('');
+    dialog.querySelector('#add-photo').hidden = photos.length >= MAX_PHOTOS;
+  };
+  const fail = (message, field) => {
+    error.textContent = message;
+    error.hidden = false;
+    if (field) field.focus();
+    else error.scrollIntoView({ block: 'center' });
+  };
+
+  form.addEventListener('input', refresh);
+  rows.addEventListener('input', (e) => {
+    photos[e.target.closest('[data-index]').dataset.index][e.target.dataset.key] = e.target.value;
+  });
+  rows.addEventListener('change', (e) => { if (e.target.dataset.key === 'url') drawPhotos(); });
+  rows.addEventListener('click', (e) => {
+    const action = e.target.closest('[data-photo]')?.dataset.photo;
+    if (!action) return;
+    const [photo] = photos.splice(Number(e.target.closest('[data-index]').dataset.index), 1);
+    if (action === 'first') photos.unshift(photo);
+    drawPhotos();
+  });
+  dialog.querySelector('#add-photo').addEventListener('click', () => {
+    photos.push({ url: '', comment: '' });
+    drawPhotos();
+    rows.querySelector('.photo-row:last-child input').focus();
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (saveButton.disabled) return;
+    error.hidden = true;
+    const v = values();
+    for (const [name, label] of [['name', 'le nom'], ['type', 'la cuisine'], ['location', 'le lieu']]) {
+      if (!v[name].trim()) return fail(`Il manque ${label}.`, form.elements[name]);
+    }
+    if (v.googleMapsUrl.trim() && !isSafeHttpUrl(v.googleMapsUrl)) {
+      return fail('Le lien Google Maps doit commencer par https://', form.googleMapsUrl);
+    }
+    const badPhoto = photos.findIndex((p) => p.url.trim() && !isSafeHttpUrl(p.url));
+    if (badPhoto !== -1) {
+      return fail(`Le lien de la photo ${badPhoto + 1} doit commencer par https://`, rows.querySelectorAll('[data-key="url"]')[badPhoto]);
+    }
+
+    saveButton.disabled = true;
+    saveButton.textContent = 'Enregistrement…';
+    try {
+      const restaurant = buildRestaurant(v, existing, { id: String(Date.now()), today: today() });
+      const geocode = needsGeocoding(restaurant, existing);
+      // Nouvelle adresse introuvable : mieux vaut aucune position que l'ancienne, devenue fausse
+      if (geocode) restaurant.coordinates = await geocodeAddress(restaurant.address);
+      await save(restaurant);
+      dialog.close();
+      onSaved(restaurant, { unplaced: geocode && !restaurant.coordinates });
+    } catch (err) {
+      fail(err.message);
+    } finally {
+      saveButton.disabled = false;
+      saveButton.textContent = 'Enregistrer';
+    }
+  });
+
+  drawPhotos();
+  refresh();
+  const initial = JSON.stringify(values());
+  dialog.oncancel = (e) => {
+    if (e.target !== dialog || JSON.stringify(values()) === initial) return;
+    e.preventDefault();
+    confirmDialog({
+      title: 'Abandonner ta saisie ?',
+      text: 'Ce que tu as écrit n\'est pas enregistré.',
+      action: 'Abandonner',
+    }).then((leave) => { if (leave) dialog.close(); });
+  };
+  dialog.showModal();
+  dialog.querySelector('.sheet-body').scrollTop = 0;
+  if (!existing) form.elements.name.focus();
+}

@@ -1,0 +1,68 @@
+/* Passage entre le format de l'API et celui de l'appli. */
+
+import { isSafeHttpUrl } from './html.js';
+
+/** Aplatit la réponse de l'API : chaque fiche porte son statut et une seule galerie. */
+export function fromApi(json) {
+  const adopt = (status) => (r) => {
+    const photos = (r.photos || []).filter((p) => isSafeHttpUrl(p?.url));
+    // Ancien champ « photo » isolé : il devient la première image de la galerie
+    if (isSafeHttpUrl(r.photo) && !photos.some((p) => p.url === r.photo)) {
+      photos.unshift({ url: r.photo, comment: '' });
+    } else if (r.photo) {
+      photos.sort((a, b) => (b.url === r.photo) - (a.url === r.photo));
+    }
+    return { ...r, id: String(r.id), status, photo: null, photos };
+  };
+  return [
+    ...(json.tested || []).map(adopt('tested')),
+    ...(json.wishlist || []).map(adopt('wishlist')),
+  ];
+}
+
+/**
+ * Fiche à enregistrer à partir des valeurs du formulaire.
+ * `existing` est la fiche modifiée (null pour un ajout) : ce que le formulaire
+ * ne montre pas (date d'ajout, position) en est repris.
+ */
+export function buildRestaurant(values, existing, { id, today }) {
+  const tested = values.status === 'tested';
+  const restaurant = {
+    id: existing?.id ?? id,
+    status: values.status,
+    name: values.name.trim(),
+    type: values.type.trim().toLowerCase(),
+    location: values.location.trim(),
+    address: values.address.trim(),
+    priceRange: values.priceRange,
+    googleMapsUrl: values.googleMapsUrl.trim(),
+    comment: values.comment.trim(),
+    photo: null,
+    photos: values.photos
+      .map((p) => ({ url: p.url.trim(), comment: p.comment.trim() }))
+      .filter((p) => p.url),
+    coordinates: existing?.coordinates ?? null,
+    dateAdded: existing?.dateAdded ?? today,
+  };
+  if (tested) {
+    restaurant.dateVisited = values.dateVisited || null;
+    restaurant.winesNotTested = values.winesNotTested;
+    restaurant.ratings = { ...values.ratings, vins: values.winesNotTested ? null : values.ratings.vins };
+  } else {
+    restaurant.reason = values.reason.trim();
+  }
+  return restaurant;
+}
+
+/** Faut-il (re)chercher la position ? Seulement si l'adresse est nouvelle ou jamais située. */
+export function needsGeocoding(restaurant, existing) {
+  if (!restaurant.address) return false;
+  return restaurant.address !== (existing?.address || '').trim() || !restaurant.coordinates;
+}
+
+/** Lien Google Maps de la fiche, ou une recherche par nom et adresse à défaut. */
+export function mapsUrl(r) {
+  if (isSafeHttpUrl(r.googleMapsUrl)) return r.googleMapsUrl;
+  const query = [r.name, r.address || r.location].filter(Boolean).join(' ');
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}

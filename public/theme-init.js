@@ -1,8 +1,7 @@
-/* Thème appliqué avant le premier paint (anti-flash).
-   Script classique bloquant, chargé dans <head> — externe pour rester
-   compatible avec un CSP sans 'unsafe-inline'. Le toggle vit dans theme.js. */
+/* Applique le thème choisi avant le premier affichage (évite le flash). Sans
+   choix enregistré, le CSS suit le réglage du système. Script classique et
+   externe : compatible avec un CSP sans 'unsafe-inline'. */
 (function () {
   var saved = localStorage.getItem('theme');
-  var theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  document.documentElement.setAttribute('data-bs-theme', theme);
+  if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
 })();
