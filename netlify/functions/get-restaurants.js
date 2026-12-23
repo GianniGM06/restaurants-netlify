@@ -135,9 +135,7 @@ exports.handler = async (event, context) => {
       config: {
         title: "Mon Carnet Gastro",
         author: "Gianni",
-        location: "Paris, France",
-        // L'appli ne demande des photos à Google que si la clé est en place
-        placePhotos: Boolean(process.env.GOOGLE_PLACES_API_KEY)
+        location: "Paris, France"
       },
       tested: tested,
       wishlist: wishlist,

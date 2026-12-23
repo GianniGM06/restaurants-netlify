@@ -150,6 +150,12 @@ describe('upsert-restaurant — validation', () => {
     expect(res2.statusCode).toBe(400);
   });
 
+  it('accepte une photo envoyée depuis l\'appli, pas un autre chemin du site', async () => {
+    const withPhoto = (url) => post({ ...validTested, restaurant: { ...validTested.restaurant, photos: [{ url, comment: '' }] } });
+    expect((await upsertHandler(withPhoto('/api/photo?id=0f8fad5b-d9cb-469f-a165-70867728950e'))).statusCode).toBe(200);
+    expect((await upsertHandler(withPhoto('/api/session'))).statusCode).toBe(400);
+  });
+
   it('les URLs https passent et le type est normalisé en minuscules', async () => {
     const payload = structuredClone(validTested);
     payload.restaurant.type = '  Français ';

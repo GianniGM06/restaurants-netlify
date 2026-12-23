@@ -34,12 +34,14 @@ const post = (path, payload, token) => request(path, {
 });
 
 export const fetchRestaurants = () => request('/get-restaurants');
-export const fetchPlacePhoto = (id) => request(`/place-photo?id=${encodeURIComponent(id)}`);
 export const fetchSession = (token) => request('/session', { token });
 export const upsertRestaurant = (restaurant, token) => post('/upsert-restaurant', {
   // ratings: null dit explicitement « pas encore noté », un oubli serait refusé
   restaurant: { ...restaurant, ratings: restaurant.ratings ?? null }, status: restaurant.status,
 }, token);
+export const uploadPhoto = (jpeg, token) => request('/photo', {
+  method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg, token,
+});
 export const deleteRestaurant = (id, token) => post('/delete-restaurant', { id }, token);
 
 async function nominatim(path, params) {

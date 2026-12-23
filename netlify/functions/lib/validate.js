@@ -9,6 +9,9 @@ function isSafeHttpUrl(value) {
   return value == null || value === '' || (typeof value === 'string' && /^https?:\/\//i.test(value.trim()));
 }
 
+/** Photo envoyée depuis l'appli (voir photo.mjs). */
+const isStoredPhoto = (value) => /^\/api\/photo\?id=[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+
 function isValidId(value) {
   if (value == null || value === '' || typeof value === 'boolean') return false;
   const n = Number(value);
@@ -59,7 +62,7 @@ function validateRestaurant(r, status, { allowUnrated = false } = {}) {
   if (r.photos != null && !Array.isArray(r.photos)) return { error: `Galerie de photos invalide pour "${name}"` };
   const photos = (r.photos || []).filter((p) => p?.url);
   if (photos.length > MAX_PHOTOS) return { error: `${MAX_PHOTOS} photos maximum pour "${name}"` };
-  if (photos.some((p) => !isSafeHttpUrl(p.url))) {
+  if (photos.some((p) => !isSafeHttpUrl(p.url) && !isStoredPhoto(p.url))) {
     return { error: `URL de photo de galerie invalide pour "${name}" (http/https uniquement)` };
   }
 
@@ -113,4 +116,4 @@ function validateRestaurant(r, status, { allowUnrated = false } = {}) {
   };
 }
 
-module.exports = { validateRestaurant, isValidId };
+module.exports = { validateRestaurant, isValidId, isStoredPhoto };

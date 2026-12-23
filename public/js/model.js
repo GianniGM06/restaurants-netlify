@@ -1,6 +1,6 @@
 /* Passage entre le format de l'API et celui de l'appli. */
 
-import { isSafeHttpUrl } from './html.js';
+import { isPhotoUrl, isSafeHttpUrl } from './html.js';
 
 /** Cuisines posées par défaut lors des imports : elles n'apprennent rien au lecteur. */
 export const UNCLASSIFIED = 'à classer';
@@ -41,7 +41,7 @@ export function enrich(r) {
 /** Aplatit la réponse de l'API : chaque fiche porte son statut et une seule galerie. */
 export function fromApi(json) {
   const adopt = (status) => (r) => {
-    const photos = (r.photos || []).filter((p) => isSafeHttpUrl(p?.url));
+    const photos = (r.photos || []).filter((p) => isPhotoUrl(p?.url));
     // Ancien champ « photo » isolé : il devient la première image de la galerie
     if (isSafeHttpUrl(r.photo) && !photos.some((p) => p.url === r.photo)) {
       photos.unshift({ url: r.photo, comment: '' });

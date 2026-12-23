@@ -1,68 +1,47 @@
-/* Photos Google Maps des fiches qui n'ont pas les leurs. Chaque photo compte
-   dans un quota : elle n'est demandée que pour une tuile restée à l'écran, une
-   seule fois par visite, et jamais gardée d'une visite à l'autre. */
+/* Photos envoyées depuis l'appareil. Elles sont réduites avant l'envoi : plus
+   légères à charger, et débarrassées des données cachées (position GPS, modèle). */
 
-import { fetchPlacePhoto } from './api.js';
-import { isSafeHttpUrl } from './html.js';
+import { uploadPhoto } from './api.js';
 
-export const LOADING = 'loading';
-const DWELL_MS = 250; // une tuile survolée en défilant ne coûte rien
+export const MAX_PHOTOS = 10;
+const MAX_SIDE = 1400;
 
-export class PlacePhotos {
-  enabled = false; // annoncé par l'API quand la clé est en place
-  #found = new Map(); // id -> photo, ou null si l'adresse n'en a pas
-  #pending = new Map();
-  #timers = new Map();
-  #observer = null;
-  #onLoad;
-
-  /** @param {(id: string|null) => void} onLoad fiche à redessiner, null si toutes (quota atteint) */
-  constructor(onLoad) { this.#onLoad = onLoad; }
-
-  /** Couverture d'une fiche : ses photos d'abord, Google à défaut. */
-  cover(r) {
-    if (r.photos.length > 0) return r.photos[0];
-    if (this.#found.has(r.id)) return this.#found.get(r.id);
-    return this.enabled ? LOADING : null;
+async function shrink(file) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error(`« ${file.name} » n'est pas une photo lisible.`);
   }
+  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff'; // un PNG transparent deviendrait noir
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/jpeg', 0.82); });
+  if (!blob) throw new Error(`« ${file.name} » n'a pas pu être préparée.`);
+  return blob;
+}
 
-  load(id) {
-    if (!this.enabled || this.#found.has(id) || this.#pending.has(id)) return;
-    this.#pending.set(id, fetchPlacePhoto(id).then(
-      ({ url, credit }) => {
-        this.#found.set(id, isSafeHttpUrl(url) ? { url, credit, google: true } : null);
-        this.#onLoad(id);
-      },
-      ({ status }) => {
-        if (status === 429 || status === 503) {
-          // Plus de photos aujourd'hui : le carnet reprend sa forme compacte
-          if (!this.enabled) return;
-          this.enabled = false;
-          this.#onLoad(null);
-        } else {
-          this.#found.set(id, null);
-          this.#onLoad(id);
-        }
-      },
-    ).finally(() => this.#pending.delete(id)));
-  }
-
-  /** Une image reçue mais illisible : la fiche repasse sans photo. */
-  drop(id) { this.#found.set(id, null); }
-
-  /** Surveille les tuiles sans photo de la liste qui vient d'être dessinée. */
-  watch(root) {
-    this.#observer?.disconnect();
-    this.#timers.forEach(clearTimeout);
-    this.#timers.clear();
-    if (!this.enabled) return;
-    this.#observer = new IntersectionObserver((entries) => {
-      for (const { target, isIntersecting } of entries) {
-        const { id } = target.dataset;
-        clearTimeout(this.#timers.get(id));
-        if (isIntersecting) this.#timers.set(id, setTimeout(() => this.load(id), DWELL_MS));
-      }
-    });
-    root.querySelectorAll('[data-load]').forEach((el) => this.#observer.observe(el));
+/**
+ * Envoie les fichiers un par un. En cas d'échec, `uploaded` garde ceux qui sont
+ * passés : ils ne sont pas à renvoyer.
+ * @returns {Promise<{ uploaded: { url: string, comment: string }[], error: Error|null }>}
+ */
+export async function sendPhotos(files, token, onProgress) {
+  const uploaded = [];
+  try {
+    for (const [i, file] of files.entries()) {
+      onProgress(files.length > 1 ? `Envoi ${i + 1} sur ${files.length}…` : 'Envoi…');
+      const { url } = await uploadPhoto(await shrink(file), token);
+      uploaded.push({ url, comment: '' });
+    }
+    return { uploaded, error: null };
+  } catch (error) {
+    return { uploaded, error };
   }
 }

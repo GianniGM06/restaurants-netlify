@@ -2,17 +2,17 @@
    Il ne se ferme qu'une fois l'enregistrement confirmé par le serveur : en cas
    d'échec, rien de ce qui a été saisi n'est perdu. */
 
-import { html, icon, isSafeHttpUrl } from '../html.js';
+import { html, icon, isPhotoUrl, isSafeHttpUrl, isStoredPhoto } from '../html.js';
 import { formatNote, today } from '../format.js';
 import { CRITERIA, calculateRating } from '../rating.js';
 import { buildRestaurant, needsGeocoding } from '../model.js';
 import { facet } from '../filters.js';
 import { geocodeAddress } from '../api.js';
 import { confirmDialog } from '../dialogs.js';
+import { MAX_PHOTOS } from '../photos.js';
 
 const PRICES = [['€', 'moins de 20 €'], ['€€', '20 à 40 €'], ['€€€', '40 à 80 €'], ['€€€€', 'plus de 80 €']];
 const DEFAULT_NOTE = 4;
-const MAX_PHOTOS = 10;
 
 function template(r, { title, status, suggestions }) {
   // Une fiche importée sans note le reste tant qu'on ne la note pas vraiment
@@ -55,7 +55,10 @@ function template(r, { title, status, suggestions }) {
 
       <fieldset><legend>Photos</legend>
         <div id="photo-rows"></div>
-        <button type="button" class="btn" id="add-photo">${icon('image')}Ajouter une photo par lien</button>
+        <div class="photo-add" id="photo-add">
+          <label class="btn file"><input type="file" accept="image/*" multiple id="photo-files">${icon('image')}<span role="status">Ajouter des photos</span></label>
+          <button type="button" class="link" id="add-photo">ou coller un lien</button>
+        </div>
       </fieldset>
       <p class="form-error" id="editor-error" role="alert" hidden></p>
     </form>
@@ -66,9 +69,9 @@ function template(r, { title, status, suggestions }) {
 }
 
 const photoRow = (p, i) => html`<div class="photo-row" data-index="${i}">
-  <div class="photo-thumb">${isSafeHttpUrl(p.url) && html`<img src="${p.url}" alt="">`}</div>
+  <div class="photo-thumb">${isPhotoUrl(p.url) && html`<img src="${p.url}" alt="">`}</div>
   <div class="photo-fields">
-    <input type="url" inputmode="url" data-key="url" value="${p.url}" placeholder="https://…" aria-label="Lien de la photo ${i + 1}">
+    ${!isStoredPhoto(p.url) && html`<input type="url" inputmode="url" data-key="url" value="${p.url}" placeholder="https://…" aria-label="Lien de la photo ${i + 1}">`}
     <input data-key="comment" value="${p.comment}" placeholder="Légende (facultatif)" aria-label="Légende de la photo ${i + 1}">
     <div class="photo-actions">
       ${i === 0 ? html`<small>Photo de couverture</small>` : html`<button type="button" class="link" data-photo="first">Mettre en couverture</button>`}
@@ -78,9 +81,9 @@ const photoRow = (p, i) => html`<div class="photo-row" data-index="${i}">
 
 /**
  * @param {object|null} existing fiche modifiée, null pour un ajout
- * @param {{ status: string, restaurants: object[], save: (r: object) => Promise<void>, onSaved: (r: object, info: { unplaced: boolean }) => void }} options
+ * @param {{ status: string, restaurants: object[], save: (r: object) => Promise<void>, send: (files: File[], onProgress: (text: string) => void) => Promise<{ uploaded: object[], error: Error|null }>, onSaved: (r: object, info: { unplaced: boolean }) => void }} options
  */
-export function openEditor(existing, { status, restaurants, save, onSaved }) {
+export function openEditor(existing, { status, restaurants, save, send, onSaved }) {
   const dialog = document.getElementById('editor');
   const becomesTested = existing?.status === 'wishlist' && status === 'tested';
   dialog.innerHTML = template(existing || {}, {
@@ -122,7 +125,7 @@ export function openEditor(existing, { status, restaurants, save, onSaved }) {
   };
   const drawPhotos = () => {
     rows.innerHTML = photos.map(photoRow).join('');
-    dialog.querySelector('#add-photo').hidden = photos.length >= MAX_PHOTOS;
+    dialog.querySelector('#photo-add').hidden = photos.length >= MAX_PHOTOS;
   };
   const fail = (message, field) => {
     error.textContent = message;
@@ -149,6 +152,24 @@ export function openEditor(existing, { status, restaurants, save, onSaved }) {
     rows.querySelector('.photo-row:last-child input').focus();
   });
 
+  dialog.querySelector('#photo-files').addEventListener('change', async (e) => {
+    const input = e.target;
+    const files = [...input.files].slice(0, MAX_PHOTOS - photos.length);
+    if (files.length === 0) return;
+    const label = input.parentElement.querySelector('span');
+    error.hidden = true;
+    input.disabled = true;
+    saveButton.disabled = true;
+    const result = await send(files, (text) => { label.textContent = text; });
+    photos.push(...result.uploaded);
+    drawPhotos();
+    label.textContent = 'Ajouter des photos';
+    input.value = '';
+    input.disabled = false;
+    saveButton.disabled = false;
+    if (result.error) fail(result.error.message);
+  });
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (saveButton.disabled) return;
@@ -160,9 +181,9 @@ export function openEditor(existing, { status, restaurants, save, onSaved }) {
     if (v.googleMapsUrl.trim() && !isSafeHttpUrl(v.googleMapsUrl)) {
       return fail('Le lien Google Maps doit commencer par https://', form.googleMapsUrl);
     }
-    const badPhoto = photos.findIndex((p) => p.url.trim() && !isSafeHttpUrl(p.url));
+    const badPhoto = photos.findIndex((p) => p.url.trim() && !isPhotoUrl(p.url));
     if (badPhoto !== -1) {
-      return fail(`Le lien de la photo ${badPhoto + 1} doit commencer par https://`, rows.querySelectorAll('[data-key="url"]')[badPhoto]);
+      return fail(`Le lien de la photo ${badPhoto + 1} doit commencer par https://`, rows.querySelector(`[data-index="${badPhoto}"] [data-key="url"]`));
     }
 
     saveButton.disabled = true;

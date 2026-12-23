@@ -9,6 +9,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.15",
     "pg": "^8.11.3"
   },
   "devDependencies": {

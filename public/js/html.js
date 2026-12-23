@@ -32,4 +32,8 @@ export function isSafeHttpUrl(value) {
   return typeof value === 'string' && /^https?:\/\//i.test(value.trim());
 }
 
+/** Une photo vient d'un lien http(s) ou de l'appli elle-même. */
+export const isStoredPhoto = (value) => /^\/api\/photo\?id=[0-9a-f-]{36}$/.test(value);
+export const isPhotoUrl = (value) => isSafeHttpUrl(value) || isStoredPhoto(value);
+
 export const icon = (name) => html`<svg class="i" aria-hidden="true"><use href="icons/lucide.svg#${name}"/></svg>`;

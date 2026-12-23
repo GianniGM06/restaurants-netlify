@@ -3,7 +3,6 @@ import { card, emptyState } from '../../public/js/views/list.js';
 import { detailContent } from '../../public/js/views/detail.js';
 import { quickChips } from '../../public/js/views/filters.js';
 import { html } from '../../public/js/html.js';
-import { LOADING } from '../../public/js/photos.js';
 
 const evil = '<img src=x onerror=alert(1)>"\'';
 const base = {
@@ -61,21 +60,11 @@ describe('cartes et fiche', () => {
     expect(String(detailContent(base, reader))).not.toContain('gallery');
   });
 
-  it('photo Google : montrée avec son auteur, demandée une seule fois affichée', () => {
-    const photo = { url: 'https://a.fr/g.jpg', google: true, credit: { name: 'Camille', url: 'javascript:alert(1)' } };
-    expect(String(card(base, null, photo))).toContain('Photo · Camille · Google Maps');
-    expect(String(card(base, null, photo))).not.toContain('data-load');
-    expect(String(card(base, null, LOADING))).toContain('data-load');
-    const detail = String(detailContent(base, { ...reader, photo }));
-    expect(detail).toContain('Photo · Camille · Google Maps');
-    expect(detail).not.toContain('javascript:');
-  });
-
-  it('les photos de la fiche passent avant celle de Google', () => {
-    const own = { ...base, photos: [{ url: 'https://a.fr/moi.jpg', comment: '' }] };
-    const out = String(detailContent(own, { ...reader, photo: { url: 'https://a.fr/g.jpg', google: true, credit: null } }));
-    expect(out).toContain('moi.jpg');
-    expect(out).not.toContain('g.jpg');
+  it('l\'ajout de photos est réservé au propriétaire, et s\'arrête à dix', () => {
+    const full = { ...base, photos: Array.from({ length: 10 }, (_, i) => ({ url: `https://a.fr/${i}.jpg`, comment: '' })) };
+    expect(String(detailContent(base, reader))).not.toContain('data-upload');
+    expect(String(detailContent(base, { ...reader, canEdit: true }))).toContain('data-upload');
+    expect(String(detailContent(full, { ...reader, canEdit: true }))).not.toContain('data-upload');
   });
 
   it('les filtres actifs se retirent un par un, les autres ne s\'affichent pas', () => {

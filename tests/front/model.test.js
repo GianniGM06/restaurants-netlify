@@ -61,6 +61,12 @@ describe('fromApi', () => {
     expect(r.photos.map((p) => p.url)).toEqual(['https://a.fr/2.jpg', 'https://a.fr/1.jpg']);
   });
 
+  it('garde les photos envoyées depuis l\'appli, pas les autres chemins', () => {
+    const url = '/api/photo?id=0f8fad5b-d9cb-469f-a165-70867728950e';
+    const [r] = fromApi(json({ photos: [{ url, comment: '' }, { url: '/api/session' }, { url: `${url}&x=1` }] }));
+    expect(r.photos.map((p) => p.url)).toEqual([url]);
+  });
+
   it('écarte les photos dont le lien n\'est pas http(s)', () => {
     expect(fromApi(json({ photo: 'javascript:alert(1)', photos: [{ url: 'data:x' }, null] }))[0].photos).toEqual([]);
   });
