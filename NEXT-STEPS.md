@@ -2,7 +2,7 @@
 
 Ce qui reste après la refonte de décembre 2026, par ordre d'intérêt. L'historique des lots précédents est dans git.
 
-1. **Compléter les fiches importées.** Sur 118 adresses : 115 sans vraie cuisine, 14 testées sans note, 31 à 4,0 pile (la valeur posée à l'import), 17 sans adresse, toutes à €€. Une vue « à compléter » pour les passer en revue vite.
+1. **Compléter les fiches importées.** Sur 118 adresses : 115 sans vraie cuisine, 14 testées sans note, 31 notes à 4,0 pile (sans doute une valeur par défaut), 17 sans adresse, toutes à €€. Une vue « à compléter » pour les passer en revue vite.
 2. **Photos prises au téléphone.** Aujourd'hui il faut héberger l'image ailleurs et coller son lien. Envoi direct, redimensionnement, stockage (Netlify Blobs).
 3. **Connexion en un geste.** Remplacer le token à coller par « Se connecter avec GitHub » (OAuth) ou une clé d'accès.
 4. **Sauvegarde automatique.** Export hebdomadaire par une fonction planifiée, en plus du bouton.
