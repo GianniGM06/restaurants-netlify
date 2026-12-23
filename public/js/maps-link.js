@@ -2,6 +2,7 @@
 
 const parse = (link) => { try { return new URL(link); } catch { return null; } };
 const GOOGLE = /^(www\.|maps\.)?google\.(com|fr|co\.uk|be|ch|es|it|de)$/;
+const STREET = /^(rue|place|avenue|av\.|boulevard|bd|passage|quai|impasse|villa|cour|square|galerie|all[ée]e|cit[ée]|faubourg|chemin|route)\s/i;
 
 /** Le lien contenu dans un texte partagé (« Mazali https://maps… »), null si ce n'est pas du Google Maps. */
 export function findMapsLink(text) {
@@ -18,8 +19,11 @@ export function isShortLink(link) {
   return protocol === 'https:' && ((hostname === 'maps.app.goo.gl' && pathname.length > 5) || (hostname === 'goo.gl' && pathname.startsWith('/maps/')));
 }
 
+// Un lien peut garder la trace du lieu regardé juste avant : le bon est le dernier
+const last = (text, pattern) => [...text.matchAll(pattern)].at(-1);
+
 /** Identifiant du lieu chez Google (« 0x…:0x… »), le même dans tous ses liens. */
-export const placeKey = (link) => String(link || '').match(/0x[0-9a-f]+(?::|%3A)0x[0-9a-f]+/i)?.[0].toLowerCase().replace('%3a', ':') ?? null;
+export const placeKey = (link) => last(String(link || ''), /0x[0-9a-f]+(?::|%3A)0x[0-9a-f]+/gi)?.[0].toLowerCase().replace('%3a', ':') ?? null;
 
 /**
  * Nom, adresse et position écrits dans un lien développé ; null si le nom n'y est pas.
@@ -36,11 +40,13 @@ export function parseMapsLink(link) {
     return null; // lien coupé au milieu d'un caractère
   }
   const parts = (text || '').split(',').map((part) => part.trim());
-  const street = parts.findIndex((part, i) => i > 0 && /\d/.test(part)); // « Chez Paul, bar à vin » est un nom
+  // « Chez Paul, bar à vin » est un nom ; l'adresse commence au premier numéro, ou à la rue qui le précède
+  let street = parts.findIndex((part, i) => i > 0 && /\d/.test(part));
+  if (street > 1 && STREET.test(parts[street - 1])) street--;
   const name = (street === -1 ? parts : parts.slice(0, street)).join(', ');
   if (!name || /^-?\d+\.\d+$/.test(name) || /°/.test(name)) return null; // un point sur la carte, pas un lieu
 
-  const at = link.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  const at = last(link, /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/g);
   const key = placeKey(link);
   return {
     name,

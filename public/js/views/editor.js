@@ -13,6 +13,9 @@ import { guardUnsaved } from '../dialogs.js';
 import { MAX_PHOTOS } from '../photos.js';
 
 const LINK_HINT = 'Colle le lien « Partager » du resto : la fiche se remplit toute seule.';
+const alreadyThere = (r) => `${r.name} est déjà dans ton carnet, dans ${r.status === 'tested' ? 'les testés' : 'les envies'}.`;
+/** « 12 bis rue Crozatier, Paris » -> « rue crozatier, paris » */
+const streetOf = (address = '') => address.trim().toLowerCase().replace(/^\d+\s*(bis|ter|[a-d]\b)?[\s,]*/, '');
 const PRICES = [['€', 'moins de 20 €'], ['€€', '20 à 40 €'], ['€€€', '40 à 80 €'], ['€€€€', 'plus de 80 €']];
 
 /** `visitOnly` : au retour du resto, ce qui s'y est passé d'abord ; le reste est replié. */
@@ -137,23 +140,20 @@ export function openEditor(existing, { status, restaurants, save, send, expand, 
   };
 
   /* Ajout depuis un lien Google Maps : remplit ce que Gianni n'a pas écrit lui-même. */
-  let place = null; // le resto du dernier lien lu
+  let place = null; // le resto du lien affiché
+  let twin = null; // la fiche qui porte déjà ce lieu
   let reading = 0;
+  let lookup = null; // la lecture en cours
   const filled = {};
   const linkStatus = dialog.querySelector('#link-status');
+  const say = (text) => { linkStatus.textContent = text; };
   const fill = (name, value) => {
     const field = form.elements[name];
     if (field.value.trim() && field.value !== filled[name]) return;
     field.value = value || '';
     filled[name] = field.value;
   };
-  const readLink = async () => {
-    const field = form.elements.googleMapsUrl;
-    const link = findMapsLink(field.value);
-    if (!link || link === place?.url) return;
-    const turn = ++reading;
-    place = null;
-    const say = (text) => { if (turn === reading) linkStatus.textContent = text; };
+  const readLink = async (link, turn) => {
     say('Je lis le lien…');
     try {
       const found = parseMapsLink(isShortLink(link) ? await expand(link) : link);
@@ -162,26 +162,48 @@ export function openEditor(existing, { status, restaurants, save, send, expand, 
       const near = !found.address && found.coordinates ? await addressAt(found.coordinates) : null;
       if (turn !== reading) return;
       place = { ...found, address: found.address || near?.address || '' };
+      const field = form.elements.googleMapsUrl;
       field.value = place.url;
       fill('name', place.name);
       fill('address', place.address);
-      fill('location', parisDistrict(place.address) || near?.city);
+      fill('location', parisDistrict(place.address) || near?.city || place.address.match(/\b\d{5} ([^,]+)/)?.[1]);
       fill('type', UNCLASSIFIED);
+      error.hidden = true;
       const key = placeKey(place.url);
-      const twin = key && restaurants.find((r) => placeKey(r.googleMapsUrl) === key);
-      say(twin ? `${twin.name} est déjà dans ton carnet, dans ${twin.status === 'tested' ? 'les testés' : 'les envies'}.`
-        : near ? 'C\'est rempli. Vérifie le numéro de rue, il est déduit de la position. Il reste la cuisine.'
-          : 'C\'est rempli. Il reste à vérifier et à préciser la cuisine.');
+      twin = key && restaurants.find((r) => placeKey(r.googleMapsUrl) === key);
+      if (twin) return say(alreadyThere(twin));
+      const missing = [['address', 'l\'adresse'], ['location', 'le quartier'], ['type', 'la cuisine']]
+        .filter(([name]) => ['', UNCLASSIFIED].includes(form.elements[name].value.trim())).map(([, label]) => label);
+      say([
+        near ? 'C\'est rempli. Le numéro de rue est à vérifier, il est déduit de la position.' : 'C\'est rempli.',
+        missing.length > 0 && `Il reste ${new Intl.ListFormat('fr').format(missing)}.`,
+      ].filter(Boolean).join(' '));
       if (document.activeElement === field) form.elements.type.select();
     } catch (err) {
-      say(err.message);
+      if (turn === reading) say(err.message);
     }
   };
+  /** Le lien a changé : rien de l'ancien ne doit rester, puis le nouveau est lu. */
+  const linkChanged = (delay) => {
+    const turn = ++reading;
+    place = null;
+    twin = null;
+    for (const name of Object.keys(filled)) fill(name, '');
+    const text = form.elements.googleMapsUrl.value.trim();
+    const link = findMapsLink(text);
+    if (!link) {
+      lookup = null;
+      return say(text ? 'Ce n\'est pas un lien Google Maps.' : LINK_HINT);
+    }
+    const mine = new Promise((resolve) => { setTimeout(resolve, delay); })
+      .then(() => (turn === reading ? readLink(link, turn) : null))
+      .finally(() => { if (lookup === mine) lookup = null; });
+    lookup = mine;
+  };
   if (!existing) {
-    let pause;
-    form.elements.googleMapsUrl.addEventListener('input', () => {
-      clearTimeout(pause);
-      pause = setTimeout(readLink, 300);
+    form.elements.googleMapsUrl.addEventListener('input', () => linkChanged(300));
+    form.elements.googleMapsUrl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') e.preventDefault(); // le lien se lit déjà, la fiche n'est pas prête à partir
     });
   }
 
@@ -225,6 +247,12 @@ export function openEditor(existing, { status, restaurants, save, send, expand, 
     e.preventDefault();
     if (saveButton.disabled) return;
     error.hidden = true;
+    if (lookup) {
+      saveButton.disabled = true;
+      while (lookup) await lookup;
+      saveButton.disabled = false;
+      if (twin) return fail(alreadyThere(twin)); // vu trop tard pour être lu : un second appui l'enregistre
+    }
     const v = values();
     for (const [name, label] of [['name', 'le nom'], ['type', 'la cuisine'], ['location', 'le lieu']]) {
       if (!v[name].trim()) return fail(`Il manque ${label}.`, form.elements[name]);
@@ -241,8 +269,8 @@ export function openEditor(existing, { status, restaurants, save, send, expand, 
     saveButton.textContent = 'Enregistrement…';
     try {
       const restaurant = buildRestaurant(v, existing, { id: String(Date.now()), today: today() });
-      // La position du lien est exacte, tant que l'adresse n'a pas été réécrite vers un autre endroit
-      const exact = place?.coordinates && v.address === filled.address;
+      // La position du lien est exacte, même si le numéro est corrigé ; une autre rue, c'est un autre endroit
+      const exact = place?.coordinates && streetOf(v.address) === streetOf(filled.address);
       if (exact) restaurant.coordinates = place.coordinates;
       const geocode = !exact && needsGeocoding(restaurant, existing);
       // Nouvelle adresse introuvable : mieux vaut aucune position que l'ancienne, devenue fausse

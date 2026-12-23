@@ -36,6 +36,16 @@ describe('lien Google Maps', () => {
     expect(placeKey(found.url)).toBe('0x47e6:0xab');
   });
 
+  it('rend à l\'adresse une rue sans numéro', () => {
+    expect(parseMapsLink('https://maps.google.com/?q=Chez+D,+Place+du+March%C3%A9,+75001+Paris,+France')).toMatchObject({ name: 'Chez D', address: 'Place du Marché, 75001 Paris' });
+  });
+
+  it('lien qui garde la trace d\'un autre lieu : prend le dernier', () => {
+    const found = parseMapsLink('https://www.google.com/maps/place/Chez+B/@48.8,2.3,17z/data=!4m14!1m7!3m6!1s0xa1:0xa2!2sChez+A!8m2!3d48.1!4d2.1!3m5!1s0xb1:0xb2!8m2!3d48.2!4d2.2');
+    expect(found.coordinates).toEqual({ lat: 48.2, lng: 2.2 });
+    expect(placeKey(found.url)).toBe('0xb1:0xb2');
+  });
+
   it('ne prend pas un point de la carte ou un lien abîmé pour un resto', () => {
     expect(parseMapsLink('https://maps.google.com/?q=48.85,2.35')).toBeNull();
     expect(parseMapsLink('https://www.google.com/maps/place/48%C2%B051\'24.0%22N/@48.85,2.35,17z')).toBeNull();

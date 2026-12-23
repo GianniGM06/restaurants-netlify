@@ -96,7 +96,7 @@ Les conditions de Google n'autorisent pas à conserver ces photos, et elles appa
 
 Dans Google Maps, « Partager » puis « Copier le lien ». Dans le carnet, « + » et coller : le nom, l'adresse, le quartier et la position se remplissent, la cuisine reste à préciser. Si le resto est déjà dans le carnet, le formulaire le dit.
 
-Un lien court ne contient rien : `expand-maps-link.mjs` demande à Google où il mène, puis `maps-link.js` lit le nom et la position dans l'adresse obtenue. Aucune clé, aucune page Google n'est lue. L'adresse postale vient d'OpenStreetMap, d'après la position. Essai du 23 décembre 2026 : dix liens sur dix.
+Un lien court ne contient rien : `expand-maps-link.mjs` demande à Google où il mène, puis `maps-link.js` lit le nom et la position dans l'adresse obtenue. Aucune clé, aucune page Google n'est lue. L'adresse postale est déduite de la position par la Base adresse nationale (OpenStreetMap hors de France) : le numéro peut être celui d'à côté. Essai du 23 décembre 2026 : dix liens sur dix.
 
 ## Partager un resto
 

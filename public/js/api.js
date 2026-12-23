@@ -73,10 +73,20 @@ export async function reverseGeocode({ lat, lng }) {
   return [a.road || a.suburb || a.neighbourhood, a.city || a.town || a.village].filter(Boolean).join(', ') || hit.display_name;
 }
 
-/** Position exacte d'un resto -> { address: « 12 Rue Crozatier, 75012 Paris », city }, null si la rue est inconnue. */
+/**
+ * Position exacte d'un resto -> { address: « 6 Rue du Général Estienne, 75015 Paris », city }, null si rien n'est connu.
+ * D'abord la Base adresse nationale, qui donne le numéro de rue (à une porte près) ; OpenStreetMap hors de France.
+ */
 export async function addressAt({ lat, lng }) {
+  const write = (street, postcode, city) => (street || city
+    ? { address: [street, [postcode, city].filter(Boolean).join(' ')].filter(Boolean).join(', '), city: city || '' }
+    : null);
+  try {
+    const query = new URLSearchParams({ lat, lon: lng, limit: 1 });
+    const response = await fetch(`https://data.geopf.fr/geocodage/reverse?${query}`, { signal: AbortSignal.timeout(5000) });
+    const hit = response.ok && (await response.json()).features?.[0]?.properties;
+    if (hit) return write(hit.name, hit.postcode, hit.city);
+  } catch { /* OpenStreetMap prend le relais */ }
   const a = (await nominatim('reverse', { lat, lon: lng, zoom: 18 }))?.address;
-  if (!a?.road) return null;
-  const city = a.city || a.town || a.village || '';
-  return { city, address: [[a.house_number, a.road].filter(Boolean).join(' '), [a.postcode, city].filter(Boolean).join(' ')].filter(Boolean).join(', ') };
+  return a ? write([a.house_number, a.road].filter(Boolean).join(' '), a.postcode, a.city || a.town || a.village) : null;
 }
