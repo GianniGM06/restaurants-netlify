@@ -39,6 +39,7 @@ export class MapView {
     await loadLeaflet();
     if (!this.#map) {
       this.#map = L.map(element, { zoomControl: false }).setView([48.8566, 2.3522], 12);
+      this.#map.attributionControl.setPrefix(false);
       L.control.zoom({ position: 'bottomright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(this.#map);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -67,7 +68,7 @@ export class MapView {
       const marker = L.marker(r.coordinates, {
         title: r.name,
         alt: r.name,
-        icon: L.divIcon({ className: `pin ${r.status}`, html: `<span>${label}</span>`, iconSize: [40, 40], iconAnchor: [20, 46], popupAnchor: [0, -44] }),
+        icon: L.divIcon({ className: `pin ${r.status}`, html: `<span>${label}</span>`, iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -18] }),
       });
       marker.bindPopup(String(html`<strong>${r.name}</strong><p>${metaLine(r)}${km !== null && ` · ${formatDistance(km)}`}</p><a href="#resto-${r.id}">Voir la fiche</a>`));
       marker.addTo(this.#layer);

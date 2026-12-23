@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRestaurant, enrich, fromApi, mapsUrl, needsGeocoding } from '../../public/js/model.js';
+import { buildRestaurant, enrich, fromApi, mapsUrl, needsGeocoding, shortAddress } from '../../public/js/model.js';
 
 const values = {
   status: 'tested', name: ' Chez Test ', type: 'Bistrot', location: '11ème', address: '12 rue X',
@@ -93,4 +93,13 @@ describe('noter plus tard', () => {
   it('n\'invente pas de note', () => {
     expect(buildRestaurant({ ...values, unrated: true }, null, context).ratings).toBeNull();
   });
+});
+
+describe('shortAddress', () => {
+  it.each([
+    ['Chez Elie, 67, Rue Rambuteau, Quartier Saint-Merri, Paris 4e Arrondissement, Paris, Île-de-France', '67 Rue Rambuteau, Paris 4e'],
+    ['Kei, Rue Coq Héron, Quartier Les Halles, Paris 1er Arrondissement, Paris, Île-de-France', 'Rue Coq Héron, Paris 1er'],
+    ['Dimdan Maidan, 21, Rue de Turbigo, Bonne-Nouvelle, Paris 2e Arrondissement, Paris', '21 Rue de Turbigo, Paris 2e'],
+    ['9 Rue de Crussol, 75011 Paris, France', '9 Rue de Crussol, 75011 Paris, France'],
+  ])('%s', (address, expected) => expect(shortAddress({ address })).toBe(expected));
 });

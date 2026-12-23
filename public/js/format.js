@@ -16,6 +16,9 @@ export function formatMonth(date) {
   return new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(parsed);
 }
 
+/** « 11ème arrondissement » -> « Paris 11e » ; les autres lieux restent tels quels. */
+export const formatArea = (area) => (area || '').replace(/^(\d{1,2})(er|e|ème) arrondissement$/, (_, n) => `Paris ${n}${n === '1' ? 'er' : 'e'}`);
+
 export const plural = (count, one, many = `${one}s`) => `${count} ${count > 1 ? many : one}`;
 
 /** Date du jour à l'heure locale, au format AAAA-MM-JJ. */

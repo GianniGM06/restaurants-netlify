@@ -8,7 +8,7 @@ import { enrich, fromApi } from './model.js';
 import { plural, today } from './format.js';
 import { toast } from './toast.js';
 import { setupDialogs, confirmDialog } from './dialogs.js';
-import { card, emptyState, errorState, favorites, pickFavorites, skeleton } from './views/list.js';
+import { card, emptyState, errorState, skeleton } from './views/list.js';
 import { detailContent } from './views/detail.js';
 import { filterForm, quickChips } from './views/filters.js';
 import { openEditor } from './views/editor.js';
@@ -17,6 +17,7 @@ import { MapView, nearList } from './views/map.js';
 const $ = (id) => document.getElementById(id);
 const CACHE_KEY = 'carnet';
 const VIEWS = { '#testes': 'tested', '#envies': 'wishlist', '#carte': 'map' };
+const TITLES = { tested: 'Testés', wishlist: 'Envies', map: 'Carte' };
 const HASHES = { tested: '#testes', wishlist: '#envies', map: '#carte' };
 
 const state = {
@@ -96,16 +97,16 @@ function render() {
   $('toolbar').hidden = !ready;
   $('grid').hidden = view === 'map' && ready;
   $('map-view').hidden = view !== 'map' || !ready;
-  document.querySelector('.list-head').hidden = !ready;
-  renderHero();
+  $('title').textContent = TITLES[view];
 
   if (!ready) {
+    $('count').textContent = '';
     $('grid').innerHTML = String(state.error ? errorState(state.error) : skeleton());
     return;
   }
 
   const { pool, filters, list } = visible();
-  $('chips').innerHTML = String(quickChips(filters, pool, { near: state.sort === 'distance', view }));
+  $('chips').innerHTML = String(quickChips(filters, view));
   $('sort').value = state.sort;
   $('count').textContent = plural(list.length, 'adresse');
   if (view === 'map') renderMap(list);
@@ -114,19 +115,6 @@ function render() {
       ? list.map((r) => card(r, state.position)).join('')
       : String(emptyState({ view, filtered: hasActiveFilters(filters), canEdit: state.canEdit }));
   }
-}
-
-function renderHero() {
-  const wish = state.view === 'wishlist';
-  $('hero').hidden = state.view === 'map';
-  $('hero-title').textContent = wish ? 'Mes envies' : 'Les restos de Gianni';
-  const count = (status) => state.restaurants.filter((r) => r.status === status).length;
-  if (!state.restaurants) $('hero-sub').textContent = state.error ? '' : 'J\'ouvre le carnet…';
-  else if (wish) $('hero-sub').textContent = `${plural(count('wishlist'), 'adresse')} que j'aimerais essayer.`;
-  else $('hero-sub').textContent = `${plural(count('tested'), 'adresse testée', 'adresses testées')}.`;
-  const { picks, tied } = pickFavorites(wish ? [] : state.restaurants || [], today());
-  $('favorites').innerHTML = String(favorites(picks));
-  if (picks.length > 0) $('hero-sub').textContent += tied ? ' Trois idées du jour\u00a0:' : ' Mes préférées\u00a0:';
 }
 
 async function renderMap(list) {
@@ -486,15 +474,10 @@ function setup() {
     if (button.dataset.open) {
       drawFilterPanel();
       $('filters').showModal();
-    } else if ('near' in button.dataset) {
-      if (state.sort === 'distance') { state.sort = 'recent'; render(); }
-      else if (state.position) { state.sort = 'distance'; render(); }
-      else locate();
     } else {
-      const { field, value } = button.dataset;
-      setFilter(field, value);
-      // La pastille a été redessinée : on rend le focus à sa remplaçante
-      document.querySelector(`#chips [data-field="${field}"][data-value="${CSS.escape(value)}"]`)?.focus();
+      setFilter(button.dataset.field, button.dataset.value);
+      // La pastille a disparu avec son filtre : le focus revient au bouton voisin
+      document.querySelector('#chips [data-open]').focus();
     }
   });
 
@@ -549,11 +532,13 @@ function setup() {
     $('map').scrollIntoView({ block: 'nearest' });
   });
 
-  // Photo introuvable : on la retire, l'assiette dessous prend le relais.
+  // Photo introuvable : on la retire, et la galerie avec s'il n'en reste aucune.
   // En phase de capture, car l'événement error ne remonte pas.
   document.addEventListener('error', (e) => {
     if (!(e.target instanceof HTMLImageElement) || e.target.closest('.leaflet-container')) return;
+    const gallery = e.target.closest('.gallery');
     (e.target.closest('.slides figure, .thumbs button') || e.target).remove();
+    if (gallery && !gallery.querySelector('.slides img')) gallery.remove();
   }, true);
 }
 

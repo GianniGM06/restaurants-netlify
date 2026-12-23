@@ -10,14 +10,14 @@
   <meta property="og:type" content="website">
   <!-- Carnet personnel : pas d'indexation par les moteurs de recherche -->
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#ffd84d" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1c2a8c" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
   <!-- Thème choisi appliqué avant le premier affichage -->
   <script src="theme-init.js"></script>
-  <link rel="preload" href="vendor/fonts/young-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="vendor/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="js/app.js"></script>
 </head>
@@ -32,42 +32,34 @@
       <a href="#carte" data-view="map"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#map"/></svg>Carte</a>
     </nav>
     <div class="topbar-actions">
-      <button type="button" class="btn primary" id="add-btn" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#plus"/></svg>Ajouter</button>
+      <button type="button" class="btn primary" id="add-btn" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#plus"/></svg><span>Ajouter</span></button>
       <button type="button" class="icon-btn" id="menu-btn" aria-label="Menu"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#ellipsis"/></svg></button>
     </div>
   </header>
 
-  <section class="hero" id="hero" aria-labelledby="hero-title">
-    <div class="hero-in">
-      <div class="hero-text">
-        <h1 id="hero-title">Les restos de Gianni</h1>
-        <p id="hero-sub">&nbsp;</p>
-      </div>
-      <div class="favorites" id="favorites"></div>
-    </div>
-  </section>
-
   <main id="contenu" tabindex="-1">
+    <div class="title">
+      <h1 id="title">Testés</h1>
+      <p id="count" role="status"></p>
+    </div>
     <p class="notice" id="notice" role="status" hidden></p>
 
     <div class="toolbar" id="toolbar" role="search">
       <div class="search">
         <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#search"/></svg>
-        <input type="search" id="search" placeholder="Un nom, une cuisine, un quartier" aria-label="Rechercher un resto" autocomplete="off" enterkeyhint="search">
+        <input type="search" id="search" placeholder="Nom, cuisine, quartier" aria-label="Rechercher un resto" autocomplete="off" enterkeyhint="search">
       </div>
-      <div class="chips" id="chips"></div>
-    </div>
-
-    <div class="list-head">
-      <p id="count" role="status"></p>
-      <label class="sort">Trier par
-        <select id="sort">
-          <option value="recent">Plus récents</option>
-          <option value="rating">Meilleure note</option>
-          <option value="name">Nom</option>
-          <option value="distance">Distance</option>
-        </select>
-      </label>
+      <div class="controls">
+        <div class="chips" id="chips"></div>
+        <label class="sort"><span class="visually-hidden">Trier par</span>
+          <select id="sort">
+            <option value="recent">Plus récents</option>
+            <option value="rating">Mieux notés</option>
+            <option value="distance">Près de moi</option>
+            <option value="name">De A à Z</option>
+          </select>
+        </label>
+      </div>
     </div>
 
     <div class="grid" id="grid"></div>

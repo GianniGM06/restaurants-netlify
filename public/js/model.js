@@ -13,6 +13,21 @@ export function parisDistrict(address) {
   return n >= 1 && n <= 20 ? `${n}${n === 1 ? 'er' : 'ème'} arrondissement` : null;
 }
 
+/**
+ * Adresse lisible. Les imports OpenStreetMap répètent le nom, le quartier et la
+ * région : on garde la rue et la ville.
+ */
+export function shortAddress(r) {
+  const parts = r.address.split(',').map((part) => part.trim()).filter(Boolean);
+  const quarter = parts.findIndex((part, i) => i > 0 && /arrondissement$/i.test(part));
+  if (quarter === -1) return r.address;
+  const street = parts.slice(1, quarter).filter((part) => !/^quartier /i.test(part));
+  if (street.length === 0) return r.address;
+  // Le quartier est parfois écrit sans son préfixe (« Bonne-Nouvelle ») : il suit toujours la rue
+  const end = street.findIndex((part) => !/^\d+\s?(bis|ter)?$/i.test(part)) + 1;
+  return `${street.slice(0, end || 1).join(' ')}, ${parts[quarter].replace(/^(Paris \d+)(er|e) Arrondissement$/i, '$1$2')}`;
+}
+
 /** Ajoute ce que l'affichage et les filtres utilisent : `cuisine` et `area`. Rien n'est écrit en base. */
 export function enrich(r) {
   const vague = !r.location || r.location.trim().toLowerCase() === 'paris';

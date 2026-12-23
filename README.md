@@ -16,7 +16,6 @@ En ligne : https://gianni-resto.netlify.app
 | `public/js/views/` | Liste, fiche, filtres, formulaire, carte |
 | `public/js/model.js`, `filters.js`, `rating.js`, `geo.js` | Logique pure, testée |
 | `public/js/html.js` | Gabarits `` html`…` `` : tout ce qui est interpolé est échappé |
-| `public/js/plate.js` | L'assiette de chaque adresse |
 | `netlify/functions/lib/` | Connexion, transactions, authentification, validation |
 
 | Endpoint | Accès | Rôle |
@@ -65,4 +64,4 @@ curl -X POST https://gianni-resto.netlify.app/api/save-restaurants \
 
 ## Licences tierces
 
-Polices Young Serif et Instrument Sans (SIL OFL), icônes Lucide (ISC), Leaflet (BSD-2), fonds de carte © OpenStreetMap. Les textes sont à côté des fichiers.
+Police Geist (SIL OFL), icônes Lucide (ISC), Leaflet (BSD-2), fonds de carte © OpenStreetMap. Les textes sont à côté des fichiers.
