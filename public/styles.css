@@ -192,7 +192,9 @@ main { padding: 0 var(--page); }
 .has-photo a { min-height: 220px; }
 .has-photo:has(.cover) a { color: var(--photo-ink); }
 .has-photo:has(.cover) a::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(rgb(var(--photo-shade) / 0) 30%, rgb(var(--photo-shade) / .62) 66%, rgb(var(--photo-shade) / .92)); }
-.has-photo :is(.card-text, .note, .unrated) { position: relative; z-index: 2; }
+.has-photo :is(.card-text, .note, .unrated, .credit) { position: relative; z-index: 2; }
+.has-photo .credit { position: absolute; top: 0; right: 0; max-width: 100%; padding: 3px 10px; border-bottom-left-radius: var(--radius); background: rgb(var(--photo-shade) / .72); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card:not(.has-photo) .credit { display: none; }
 .has-photo:has(.cover) :is(.meta, .unrated) { color: inherit; }
 .has-photo:has(.cover) .note { color: var(--photo-accent); }
 @media (min-width: 800px) {

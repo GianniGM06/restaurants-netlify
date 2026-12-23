@@ -1,22 +1,23 @@
 /* Fiche d'une adresse. */
 
-import { html, icon } from '../html.js';
+import { html, icon, isSafeHttpUrl } from '../html.js';
 import { formatNote, formatDistance, formatMonth } from '../format.js';
 import { CRITERIA, ratingOf } from '../rating.js';
 import { distanceTo } from '../geo.js';
 import { mapsUrl, shortAddress } from '../model.js';
 import { MAX_PHOTOS } from '../photos.js';
-import { metaLine } from './list.js';
+import { LOADING } from '../place-photos.js';
+import { creditText, metaLine } from './list.js';
 
-function gallery(r) {
-  const { photos } = r;
-  if (photos.length === 0) return null;
+function gallery(r, photos) {
   return html`<div class="gallery">
     <div class="gallery-main">
       <div class="slides" tabindex="0" role="group" aria-label="Photos de ${r.name}">
         ${photos.map((p, i) => html`<figure>
           <img src="${p.url}" alt="${p.comment || `${r.name}, photo ${i + 1}`}" decoding="async">
           ${(p.comment || photos.length > 1) && html`<figcaption>${photos.length > 1 && html`<span>${i + 1}/${photos.length}</span> `}${p.comment}</figcaption>`}
+          ${p.google && html`<figcaption>${isSafeHttpUrl(p.credit?.url)
+            ? html`<a href="${p.credit.url}" target="_blank" rel="noopener">${creditText(p)}</a>` : creditText(p)}</figcaption>`}
         </figure>`)}
       </div>
     </div>
@@ -37,13 +38,15 @@ function notes(r) {
   </dl>`;
 }
 
-export function detailContent(r, { canEdit, position }) {
+/** `photo` : la photo Google (ou LOADING), utilisée seulement si la fiche n'a pas les siennes. */
+export function detailContent(r, { canEdit, position, photo = null }) {
+  const photos = r.photos.length > 0 || !photo?.url ? r.photos : [photo];
   const rating = ratingOf(r);
   const km = distanceTo(position, r);
   const visited = r.status === 'tested' ? formatMonth(r.dateVisited) : null;
   return html`
     <button type="button" class="icon-btn solid close" data-close aria-label="Fermer">${icon('x')}</button>
-    ${gallery(r)}
+    ${photos.length > 0 ? gallery(r, photos) : photo === LOADING && html`<div class="gallery"><div class="gallery-main"></div></div>`}
     <div class="detail-text">
       <div class="detail-head">
         <div>

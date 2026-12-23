@@ -14,6 +14,7 @@ import { filterForm, quickChips } from './views/filters.js';
 import { openEditor } from './views/editor.js';
 import { MapView, mapKey, nearList } from './views/map.js';
 import { MAX_PHOTOS, sendPhotos } from './photos.js';
+import { PlacePhotos } from './place-photos.js';
 
 const $ = (id) => document.getElementById(id);
 const CACHE_KEY = 'carnet';
@@ -33,6 +34,7 @@ const state = {
   error: null,
 };
 const map = new MapView();
+const placePhotos = new PlacePhotos(showPhoto);
 let pendingFocus = null; // adresse à montrer dès que la carte est prête
 
 /* ===== Données ===== */
@@ -47,6 +49,7 @@ async function load() {
   try {
     const json = await api.fetchRestaurants();
     setData(json);
+    placePhotos.enabled = json.config?.placePhotos === true;
     $('notice').hidden = true;
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(json)); } catch { /* stockage plein ou bloqué */ }
     return true;
@@ -128,9 +131,24 @@ function render() {
   if (view === 'map') renderMap(list);
   else {
     $('grid').innerHTML = list.length > 0
-      ? list.map((r) => card(r, state.position)).join('')
+      ? list.map((r) => card(r, state.position, placePhotos.cover(r))).join('')
       : String(emptyState({ view, filtered: hasActiveFilters(filters), searchOnly: active === 0, canEdit: state.canEdit }));
+    placePhotos.watch($('grid'));
   }
+}
+
+/** Une photo Google vient d'arriver : seule sa tuile est redessinée, le focus et le défilement restent. */
+function showPhoto(id) {
+  if (id === null) render();
+  const restaurant = id !== null && find(id);
+  const tile = restaurant && $('grid').querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+  if (tile) {
+    const focused = tile.contains(document.activeElement);
+    tile.outerHTML = String(card(restaurant, state.position, placePhotos.cover(restaurant)));
+    if (focused) $('grid').querySelector(`.card[data-id="${CSS.escape(id)}"] a`).focus();
+  }
+  const open = $('detail').open && find($('detail').dataset.id);
+  if (open && open.photos.length === 0 && (id === null || id === open.id)) drawDetail(open);
 }
 
 async function renderMap(list) {
@@ -194,8 +212,9 @@ function drawDetail(restaurant) {
   $('detail').dataset.id = restaurant.id;
   // Les messages s'affichent dans la fenêtre ouverte : redessiner la fiche ne doit pas les emporter
   const messages = $('detail').querySelector('#toasts');
-  $('detail').innerHTML = String(detailContent(restaurant, state));
+  $('detail').innerHTML = String(detailContent(restaurant, { ...state, photo: placePhotos.cover(restaurant) }));
   if (messages) $('detail').append(messages);
+  if (restaurant.photos.length === 0) placePhotos.load(restaurant.id);
 }
 
 /** Fermer la fiche ramène à la page d'avant, comme le bouton Retour. */
@@ -598,7 +617,10 @@ function setup() {
   document.addEventListener('error', (e) => {
     if (!(e.target instanceof HTMLImageElement) || e.target.closest('.leaflet-container')) return;
     const tile = e.target.closest('.card');
-    tile?.classList.remove('has-photo');
+    if (tile) {
+      placePhotos.drop(tile.dataset.id);
+      tile.classList.remove('has-photo');
+    }
     const gallery = e.target.closest('.gallery');
     (e.target.closest('.slides figure, .thumbs button') || e.target).remove();
     if (gallery && !gallery.querySelector('.slides img')) gallery.remove();

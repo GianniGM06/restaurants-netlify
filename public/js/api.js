@@ -39,6 +39,7 @@ export const upsertRestaurant = (restaurant, token) => post('/upsert-restaurant'
   // ratings: null dit explicitement « pas encore noté », un oubli serait refusé
   restaurant: { ...restaurant, ratings: restaurant.ratings ?? null }, status: restaurant.status,
 }, token);
+export const fetchPlacePhoto = (id) => request(`/place-photo?id=${encodeURIComponent(id)}`);
 export const uploadPhoto = (jpeg, token) => request('/photo', {
   method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg, token,
 });
