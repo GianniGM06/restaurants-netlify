@@ -2,12 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { card, emptyState } from '../../public/js/views/list.js';
 import { detailContent } from '../../public/js/views/detail.js';
 import { filterForm, quickChips } from '../../public/js/views/filters.js';
+import { topSection } from '../../public/js/views/top.js';
+import { favoritesList } from '../../public/js/views/favorites.js';
 import { html } from '../../public/js/html.js';
 
 const evil = '<img src=x onerror=alert(1)>"\'';
 const base = {
   id: '42', status: 'tested', name: 'Chez Test', type: 'français', location: '6ème', priceRange: '€€',
-  photos: [], ratings: { plats: 5, vins: null, accueil: 5, lieu: 5 }, winesNotTested: true,
+  photos: [], favorites: ['nourriture', 'lieu'],
 };
 const reader = { canEdit: false, position: null };
 
@@ -30,20 +32,31 @@ describe('aucune donnée saisie ne devient du HTML', () => {
   it.each([
     ['liste', () => card(r, null)],
     ['fiche', () => detailContent(r, { ...reader, canEdit: true })],
+    ['top 5', () => topSection([{ ...r, rank: 1 }], { canEdit: true, others: true })],
+    ['coups de cœur', () => favoritesList([r])],
   ])('%s', (_, view) => expect(String(view())).not.toContain('<img src=x'));
 });
 
 describe('cartes et fiche', () => {
-  it('une fiche testée sans notes ne casse rien', () => {
-    const r = { ...base, ratings: undefined };
-    expect(String(card(r, null))).toContain('Pas encore noté');
-    expect(String(detailContent(r, reader))).toContain('Pas encore noté');
+  it('les coups de cœur se lisent sur la tuile et la fiche', () => {
+    expect(String(card(base, null))).toContain('Nourriture, lieu');
+    const out = String(detailContent(base, reader));
+    expect(out).toContain('<li>Nourriture</li><li>Lieu</li>');
+    expect(out).not.toContain('Boissons');
   });
 
-  it('vins non goûtés : indiqués, sans NaN', () => {
-    const out = String(detailContent(base, reader));
-    expect(out).toContain('pas goûtés');
-    expect(out).not.toContain('NaN');
+  it('sans coup de cœur, le lecteur ne voit rien ; le propriétaire voit les cinq boutons', () => {
+    const r = { ...base, favorites: [] };
+    expect(String(card(r, null))).not.toContain('loves');
+    expect(String(detailContent(r, reader))).not.toContain('coups de cœur');
+    const out = String(detailContent(r, { ...reader, canEdit: true }));
+    expect(out.match(/aria-pressed="false"/g)).toHaveLength(5);
+  });
+
+  it('le top 5 montre les rangs ; vide, il n\'invite que le propriétaire à le remplir', () => {
+    expect(String(topSection([{ ...base, rank: 1 }], { canEdit: false, others: true }))).toContain('<span class="rank">1</span>');
+    expect(topSection([], { canEdit: false, others: true })).toBe(false);
+    expect(String(topSection([], { canEdit: true, others: true }))).toContain('Choisir mon top 5');
   });
 
   it('les actions de modification sont réservées au propriétaire', () => {
@@ -51,8 +64,9 @@ describe('cartes et fiche', () => {
     expect(String(detailContent(base, { ...reader, canEdit: true }))).toContain('data-action="edit"');
   });
 
-  it('une envie n\'affiche pas de note', () => {
-    expect(String(card({ ...base, status: 'wishlist', ratings: undefined }, null))).not.toContain('class="note');
+  it('une envie n\'a ni coups de cœur ni bouton pour le top', () => {
+    const out = String(detailContent({ ...base, status: 'wishlist', favorites: [] }, { ...reader, canEdit: true }));
+    expect(out).not.toMatch(/data-favorite|data-action="top"/);
   });
 
   it('sans photo, ni vignette ni galerie', () => {
@@ -68,11 +82,11 @@ describe('cartes et fiche', () => {
   });
 
   it('les filtres actifs se retirent un par un, les autres ne s\'affichent pas', () => {
-    const filters = { cuisines: ['thaï'], prices: [], locations: ['11ème arrondissement'], minRating: 4 };
+    const filters = { cuisines: ['thaï'], prices: [], locations: ['11ème arrondissement'], favorites: ['lieu'] };
     const out = String(quickChips(filters, 'tested'));
     expect(out).toContain('Retirer le filtre Paris 11e');
-    expect(out).toContain('Retirer le filtre 4 et plus');
-    expect(String(quickChips(filters, 'wishlist'))).not.toContain('4 et plus');
+    expect(out).toContain('Retirer le filtre Lieu');
+    expect(String(quickChips(filters, 'wishlist'))).not.toContain('Lieu');
   });
 
   it('le panneau cache au lecteur ce qui ne sert qu\'au propriétaire', () => {

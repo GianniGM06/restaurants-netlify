@@ -27,13 +27,16 @@ CREATE TABLE IF NOT EXISTS restaurants (
     comment TEXT,
     status VARCHAR(20) CHECK (status IN ('tested', 'wishlist')) NOT NULL,
     reason TEXT, -- Pour wishlist uniquement
+    favorites JSONB NOT NULL DEFAULT '[]'::jsonb, -- Coups de cœur, tested uniquement : ["nourriture", "lieu"]
+    top_rank SMALLINT CHECK (top_rank BETWEEN 1 AND 5), -- Place dans le top 5, NULL sinon
     date_added DATE DEFAULT CURRENT_DATE,
     date_visited DATE, -- Pour tested uniquement
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Table des notes (séparée pour respecter la 3FN)
+-- Anciennes notes sur 5, remplacées par les coups de cœur en décembre 2026.
+-- L'appli ne les lit et ne les modifie plus : la table reste comme archive.
 CREATE TABLE IF NOT EXISTS ratings (
     id SERIAL PRIMARY KEY,
     restaurant_id BIGINT UNIQUE REFERENCES restaurants(id) ON DELETE CASCADE, -- BIGINT pour référencer restaurants
@@ -48,6 +51,8 @@ CREATE TABLE IF NOT EXISTS ratings (
 -- Bases créées avant l'ajout de ces colonnes
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS photos JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS google_maps_url TEXT;
+ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS favorites JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS top_rank SMALLINT CHECK (top_rank BETWEEN 1 AND 5);
 
 -- Index pour les performances
 CREATE INDEX IF NOT EXISTS idx_restaurants_status ON restaurants(status);
@@ -101,7 +106,7 @@ SELECT name, emoji FROM (VALUES
 ) AS depart (name, emoji)
 WHERE NOT EXISTS (SELECT 1 FROM cuisine_types);
 
--- Vue pour récupérer facilement les restaurants avec leurs infos complètes
+-- Vue de consultation, avec les anciennes notes. L'appli ne s'en sert pas.
 CREATE OR REPLACE VIEW restaurants_full AS
 SELECT 
     r.id,

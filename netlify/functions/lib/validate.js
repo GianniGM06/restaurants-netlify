@@ -3,6 +3,9 @@
 
 const PRICES = ['€', '€€', '€€€', '€€€€'];
 const MAX_PHOTOS = 10;
+const TOP_SIZE = 5;
+/** Les coups de cœur possibles, dans l'ordre d'affichage (voir public/js/favorites.js). */
+const ASPECTS = ['nourriture', 'boissons', 'accueil', 'lieu', 'prix'];
 
 /** Seules les URLs http(s) sont acceptées (bloque javascript:, data:, etc.). */
 function isSafeHttpUrl(value) {
@@ -28,16 +31,21 @@ function normalizeDate(value) {
 }
 
 const text = (value) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
-const isNote = (value) => typeof value === 'number' && value >= 1 && value <= 5;
+
+/** Coups de cœur sans doublon et dans l'ordre, null si la liste est invalide. */
+function normalizeFavorites(value) {
+  if (!Array.isArray(value) || value.some((key) => !ASPECTS.includes(key))) return null;
+  return ASPECTS.filter((key) => value.includes(key));
+}
 
 /**
  * @param {object} r restaurant reçu du client
  * @param {'tested'|'wishlist'} status
- * @param {{ allowUnrated?: boolean }} [options] allowUnrated : accepte un testé sans
- *   notes (restauration d'un export qui contient d'anciennes fiches incomplètes)
+ * @param {{ restoring?: boolean }} [options] restoring : restauration d'un export.
+ *   Le top 5 est repris, et un testé sans coups de cœur est accepté (export d'avant leur arrivée)
  * @returns {{ error: string } | { restaurant: object }}
  */
-function validateRestaurant(r, status, { allowUnrated = false } = {}) {
+function validateRestaurant(r, status, { restoring = false } = {}) {
   if (status !== 'tested' && status !== 'wishlist') {
     return { error: '"status" doit être "tested" ou "wishlist"' };
   }
@@ -79,20 +87,13 @@ function validateRestaurant(r, status, { allowUnrated = false } = {}) {
   const dateVisited = normalizeDate(r.dateVisited);
   if (dateAdded === undefined || dateVisited === undefined) return { error: `Date invalide pour "${name}"` };
 
-  // Un testé est noté, ou explicitement « pas encore noté » (ratings: null).
-  // Des notes absentes trahissent un oubli du client : refusées.
-  let ratings = null;
-  if (status === 'tested' && r.ratings !== null && !(allowUnrated && r.ratings === undefined)) {
-    if (!r.ratings || typeof r.ratings !== 'object') {
-      return { error: `Notes manquantes pour "${name}" (un restaurant testé doit être noté)` };
-    }
-    for (const key of ['plats', 'accueil', 'lieu']) {
-      if (!isNote(r.ratings[key])) return { error: `Note "${key}" invalide pour "${name}"` };
-    }
-    const vins = r.winesNotTested ? null : r.ratings.vins ?? null;
-    if (vins !== null && !isNote(vins)) return { error: `Note "vins" invalide pour "${name}"` };
-    ratings = { plats: r.ratings.plats, vins, accueil: r.ratings.accueil, lieu: r.ratings.lieu };
+  // null = liste absente : l'écriture unitaire garde alors les coups de cœur enregistrés
+  let favorites = status === 'wishlist' || restoring ? [] : null;
+  if (status === 'tested' && r.favorites !== undefined) {
+    favorites = normalizeFavorites(r.favorites);
+    if (!favorites) return { error: `Coups de cœur invalides pour "${name}"` };
   }
+  const ranked = restoring && status === 'tested' && Number.isInteger(r.topRank) && r.topRank >= 1 && r.topRank <= TOP_SIZE;
 
   return {
     restaurant: {
@@ -111,9 +112,10 @@ function validateRestaurant(r, status, { allowUnrated = false } = {}) {
       status,
       dateAdded: dateAdded || new Date().toISOString().slice(0, 10),
       dateVisited: status === 'tested' ? dateVisited : null,
-      ratings,
+      favorites,
+      topRank: ranked ? r.topRank : null,
     },
   };
 }
 
-module.exports = { validateRestaurant, isValidId, isStoredPhoto };
+module.exports = { validateRestaurant, isValidId, isStoredPhoto, ASPECTS, TOP_SIZE };

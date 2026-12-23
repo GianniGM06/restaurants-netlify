@@ -12,6 +12,8 @@ import { card, emptyState, errorState, skeleton } from './views/list.js';
 import { detailContent } from './views/detail.js';
 import { filterForm, quickChips } from './views/filters.js';
 import { openEditor } from './views/editor.js';
+import { favoritesList } from './views/favorites.js';
+import { openTop, topSection } from './views/top.js';
 import { MapView, mapKey, nearList } from './views/map.js';
 import { MAX_PHOTOS, sendPhotos } from './photos.js';
 import { importPhotos } from './import-photos.js';
@@ -30,26 +32,34 @@ const state = {
   sort: null, // null = le tri habituel de la vue
   queue: [], // fiches à compléter à la suite
   position: null,
-  canEdit: false,
+  signedIn: false,
+  fresh: false, // le serveur a répondu au moins une fois : avant, l'écran peut dater
+  get canEdit() { return this.signedIn && this.fresh; },
   error: null,
 };
 const map = new MapView();
+/** Coups de cœur touchés mais pas encore confirmés par le serveur : id -> Map(clé -> posé ou non). */
+const pending = new Map();
+let writes = 0; // écritures terminées, pour repérer une lecture partie avant l'une d'elles
 let pendingFocus = null; // adresse à montrer dès que la carte est prête
 
 /* ===== Données ===== */
 
 function setData(json) {
   state.raw = json;
-  state.restaurants = fromApi(json);
+  state.restaurants = fromApi(json).map((r) => ({ ...r, favorites: withPending(r.id, r.favorites) }));
   state.error = null;
 }
 
 async function load() {
   try {
+    const before = writes;
     const json = await api.fetchRestaurants();
+    if (writes !== before) return load(); // lu avant une écriture : déjà périmé
     setData(json);
+    state.fresh = true;
     $('notice').hidden = true;
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify(json)); } catch { /* stockage plein ou bloqué */ }
+    remember();
     return true;
   } catch (error) {
     if (state.restaurants) {
@@ -60,6 +70,14 @@ async function load() {
     }
     return false;
   }
+}
+
+/** Garde le carnet affiché pour la prochaine ouverture, changements compris. */
+function remember() {
+  const only = (status) => state.restaurants.filter((r) => r.status === status);
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...state.raw, tested: only('tested'), wishlist: only('wishlist') }));
+  } catch { /* stockage plein ou bloqué */ }
 }
 
 /** Affiche tout de suite le carnet de la dernière visite, puis le met à jour. */
@@ -74,17 +92,17 @@ function loadCache() {
 
 const find = (id) => state.restaurants?.find((r) => r.id === id);
 
-/** Tri en cours : les testés s'ouvrent sur les mieux notés, une envie n'a pas de note. */
+/** Tri en cours : les testés s'ouvrent sur le top et les coups de cœur, une envie n'en a pas. */
 function currentSort() {
-  const sort = state.sort || (state.view === 'tested' ? 'rating' : 'recent');
-  return sort === 'rating' && state.view === 'wishlist' ? 'recent' : sort;
+  const sort = state.sort || (state.view === 'tested' ? 'loved' : 'recent');
+  return sort === 'loved' && state.view === 'wishlist' ? 'recent' : sort;
 }
 
-/** Fiches de la vue en cours. La note minimale n'a pas de sens pour les envies. */
+/** Fiches de la vue en cours. Les coups de cœur n'ont pas de sens pour les envies. */
 function visible() {
   const wish = state.view === 'wishlist';
   const pool = state.view === 'map' ? state.restaurants : state.restaurants.filter((r) => r.status === state.view);
-  const filters = wish ? { ...state.filters, minRating: null } : state.filters;
+  const filters = wish ? { ...state.filters, favorites: [] } : state.filters;
   return { pool, filters, list: sortRestaurants(applyFilters(pool, filters), currentSort(), state.position) };
 }
 
@@ -98,13 +116,14 @@ function render() {
     else tab.removeAttribute('aria-current');
   }
   document.querySelectorAll('[data-owner]').forEach((el) => { el.hidden = !state.canEdit; });
-  $('menu-login').hidden = state.canEdit;
-  $('menu-logout').hidden = !state.canEdit;
+  $('menu-login').hidden = state.signedIn;
+  $('menu-logout').hidden = !state.signedIn;
   $('logout-label').textContent = `Se déconnecter (${auth.login})`;
 
   const ready = restaurants !== null;
   $('toolbar').hidden = !ready;
   $('grid').hidden = view === 'map' && ready;
+  $('top').hidden = true;
   $('sort-field').hidden = !ready || view === 'map';
   $('map-view').hidden = view !== 'map' || !ready;
   $('title').textContent = TITLES[view];
@@ -122,14 +141,20 @@ function render() {
   $('filters-count').hidden = active === 0;
   $('filters-count').textContent = active;
   $('sort').value = currentSort();
-  $('sort').querySelector('[value="rating"]').disabled = view === 'wishlist';
+  $('sort').querySelector('[value="loved"]').disabled = view === 'wishlist';
   $('complete-btn').hidden = !state.canEdit || filters.gaps.length === 0 || list.length === 0;
   $('complete-btn').textContent = `Compléter ${plural(list.length, 'fiche')} à la suite`;
   $('count').innerHTML = view === 'map' ? String(mapKey(list)) : plural(list.length, 'adresse');
   if (view === 'map') renderMap(list);
   else {
+    // Le top passe devant dans l'affichage habituel ; un tri ou un filtre mélange tout
+    const showTop = view === 'tested' && currentSort() === 'loved' && !hasActiveFilters(filters) && list.length > 0;
+    const top = showTop ? list.filter((r) => r.rank) : [];
+    const rest = list.filter((r) => !top.includes(r));
+    $('top').hidden = !showTop;
+    $('top').innerHTML = String(topSection(top, { canEdit: state.canEdit, noFavorites: pool.every((r) => r.favorites.length === 0), others: rest.length > 0 }) || '');
     $('grid').innerHTML = list.length > 0
-      ? list.map((r) => card(r, state.position)).join('')
+      ? rest.map((r) => card(r, state.position)).join('')
       : String(emptyState({ view, filtered: hasActiveFilters(filters), searchOnly: active === 0, canEdit: state.canEdit }));
   }
 }
@@ -171,7 +196,7 @@ function route() {
       state.view = view;
       render();
       window.scrollTo(0, 0);
-    }
+    } else focusTile();
     return;
   }
   if (!state.restaurants) return; // reprise après le chargement
@@ -206,7 +231,14 @@ function leaveDetail() {
   else {
     history.replaceState(null, '', HASHES[state.view]);
     openedFromApp = true;
+    focusTile();
   }
+}
+
+/** Fiche fermée : le focus revient à sa tuile, même si la liste a été redessinée entre-temps. */
+function focusTile() {
+  if (document.activeElement !== document.body) return;
+  $('contenu').querySelector(`a[href="#resto-${$('detail').dataset.id}"]`)?.focus({ preventScroll: true });
 }
 
 function goTo(view) {
@@ -261,11 +293,13 @@ async function searchAround(event) {
 /** Un refus d'accès en pleine édition ramène à la lecture, avec un message clair. */
 async function write(operation) {
   try {
-    return await operation();
+    const result = await operation();
+    writes++;
+    return result;
   } catch (error) {
     if (error.status === 401 || error.status === 403) {
       auth.signOut();
-      state.canEdit = false;
+      state.signedIn = false;
       render();
       error.message = 'Ta connexion a expiré. Reconnecte-toi depuis le menu.';
     }
@@ -275,6 +309,14 @@ async function write(operation) {
 
 function replaceLocal(restaurant) {
   state.restaurants = prepare([restaurant, ...state.restaurants.filter((r) => r.id !== restaurant.id)]);
+  remember();
+}
+
+/** Enregistre une partie de fiche (photos, position) sans renvoyer ses coups de cœur, qui ont pu changer entre-temps. */
+async function savePart(id, part) {
+  const { favorites, ...restaurant } = { ...find(id), ...part };
+  await write(() => api.upsertRestaurant(restaurant, auth.token));
+  replaceLocal({ ...find(id), ...part });
 }
 
 async function saveRestaurant(restaurant) {
@@ -309,7 +351,7 @@ function edit(existing, status, series = {}) {
   });
 }
 
-const GAP_FIELDS = { cuisine: 'type', note: 'unrated', address: 'address', photo: 'photos' };
+const GAP_FIELDS = { cuisine: 'type', address: 'address', photo: 'photos' };
 
 /** Ouvre la fiche suivante de la file. Fermer le formulaire arrête la série. */
 function completeNext() {
@@ -326,8 +368,7 @@ async function addPhotos(id, input) {
   const { uploaded, error } = await sendPhotos(files, auth.token, (text) => { label.textContent = text; });
   try {
     if (uploaded.length > 0) {
-      const restaurant = find(id); // relu : la fiche a pu changer pendant l'envoi
-      await saveRestaurant({ ...restaurant, photos: [...restaurant.photos, ...uploaded] });
+      await savePart(id, { photos: [...find(id).photos, ...uploaded] });
       render();
       toast(`${plural(uploaded.length, 'photo ajoutée', 'photos ajoutées')}.`, { type: 'success' });
     }
@@ -341,7 +382,7 @@ async function addPhotos(id, input) {
 async function remove(restaurant) {
   const confirmed = await confirmDialog({
     title: `Supprimer ${restaurant.name} ?`,
-    text: 'La fiche, ses notes et ses photos quitteront le carnet.',
+    text: 'La fiche, son commentaire et ses photos quitteront le carnet.',
     action: 'Supprimer',
   });
   if (!confirmed) return;
@@ -351,7 +392,9 @@ async function remove(restaurant) {
     toast(error.message, { type: 'error', duration: 8000 });
     return;
   }
-  state.restaurants = state.restaurants.filter((r) => r.id !== restaurant.id);
+  const topBefore = topIds();
+  state.restaurants = prepare(state.restaurants.filter((r) => r.id !== restaurant.id));
+  remember();
   $('detail').close();
   render();
   toast(`${restaurant.name} est supprimé.`, {
@@ -360,13 +403,87 @@ async function remove(restaurant) {
       label: 'Annuler',
       async onClick() {
         try {
-          await saveRestaurant(restaurant);
+          await saveRestaurant({ ...restaurant, topRank: null });
+          if (restaurant.rank) await saveTop(topBefore, topIds());
           render();
           toast(`${restaurant.name} est de retour.`, { type: 'success' });
         } catch (error) {
           toast(error.message, { type: 'error', duration: 8000 });
         }
       },
+    },
+  });
+}
+
+/** Coups de cœur du serveur, plus ceux qui viennent d'être touchés. */
+function withPending(id, favorites) {
+  return [...(pending.get(id) || [])].reduce(
+    (list, [key, on]) => (list.includes(key) === on ? list : toggleValue(list, key)), favorites);
+}
+
+/** Pose ou retire un coup de cœur. L'écran répond tout de suite ; les appuis rapprochés partent l'un après l'autre. */
+async function toggleFavorite(id, key) {
+  let saved = find(id).favorites;
+  const sending = pending.has(id);
+  const changes = pending.get(id) || new Map();
+  pending.set(id, changes.set(key, !saved.includes(key)));
+  showFavorites(id, withPending(id, saved));
+  if (sending) return; // la boucle en cours enverra ce changement
+  try {
+    while (changes.size > 0) {
+      const [aspect, on] = changes.entries().next().value;
+      saved = (await write(() => api.saveFavorite(id, aspect, on, auth.token))).favorites;
+      if (changes.get(aspect) === on) changes.delete(aspect);
+      showFavorites(id, withPending(id, saved));
+    }
+  } catch (error) {
+    changes.clear();
+    showFavorites(id, saved);
+    toast(`Coup de cœur pas enregistré. ${error.message}`, { type: 'error', duration: 8000 });
+  } finally {
+    pending.delete(id);
+    remember();
+  }
+}
+
+/** Met à jour la fiche et ses boutons en place : le focus et le défilement ne bougent pas. */
+function showFavorites(id, favorites) {
+  state.restaurants = state.restaurants.map((r) => (r.id === id ? { ...r, favorites } : r));
+  document.querySelectorAll(`[data-favorite][data-id="${id}"]`).forEach((button) => {
+    button.setAttribute('aria-pressed', String(favorites.includes(button.dataset.favorite)));
+  });
+  render();
+}
+
+function openFavorites() {
+  $('favorites-list').innerHTML = String(favoritesList(state.restaurants.filter((r) => r.status === 'tested')));
+  $('favorites').showModal();
+  $('favorites').scrollTop = 0;
+}
+
+const topIds = () => state.restaurants.filter((r) => r.rank).sort((a, b) => a.rank - b.rank).map((r) => r.id);
+
+/** `before` : le top d'avant. Le serveur refuse si un autre écran l'a changé, et la liste se remet à jour. */
+async function saveTop(ids, before) {
+  try {
+    await write(() => api.saveTop(ids, before, auth.token));
+  } catch (error) {
+    if (error.status === 409) refreshSilently();
+    throw error;
+  }
+  state.restaurants = prepare(state.restaurants.map((r) => ({ ...r, topRank: ids.indexOf(r.id) + 1 || null })));
+  remember();
+}
+
+function editTop(add) {
+  const before = topIds();
+  openTop(state.restaurants.filter((r) => r.status === 'tested'), {
+    add,
+    save: (ids) => saveTop(ids, before),
+    onSaved() {
+      render();
+      if ($('detail').open) drawDetail(find($('detail').dataset.id));
+      toast('Ton top 5 est enregistré.', { type: 'success' });
     },
   });
 }
@@ -382,7 +499,7 @@ async function geocodeMissing() {
       button.textContent = `Recherche ${i + 1} sur ${targets.length}…`;
       const coordinates = await api.geocodeAddress(r.address);
       if (coordinates) {
-        await saveRestaurant({ ...r, coordinates });
+        await savePart(r.id, { coordinates });
         found++;
       }
       if (i < targets.length - 1) await new Promise((resolve) => setTimeout(resolve, 1100));
@@ -429,6 +546,8 @@ function exportData() {
 
 const MENU = {
   about: () => $('about').showModal(),
+  top: () => editTop(),
+  favorites: openFavorites,
   async refresh() {
     const ok = await load();
     render();
@@ -442,7 +561,7 @@ const MENU = {
   login: () => $('login').showModal(),
   logout() {
     auth.signOut();
-    state.canEdit = false;
+    state.signedIn = false;
     render();
     toast('Tu es déconnecté.');
   },
@@ -507,7 +626,8 @@ async function signIn(event) {
   button.disabled = true;
   try {
     await auth.signIn($('login-token').value.trim(), $('login-remember').checked);
-    state.canEdit = true;
+    state.signedIn = true;
+    if (!state.fresh) await load();
     $('login-token').value = '';
     $('login').close();
     render();
@@ -537,7 +657,7 @@ async function share(restaurant) {
 }
 
 const DETAIL_ACTIONS = {
-  about: () => $('about').showModal(),
+  top: (r) => editTop(r.id),
   map(r) {
     pendingFocus = r.id;
     state.filters = emptyFilters();
@@ -553,8 +673,7 @@ const DETAIL_ACTIONS = {
 /* ===== Filtres ===== */
 
 function setFilter(field, value) {
-  if (field === 'minRating') state.filters.minRating = state.filters.minRating === Number(value) ? null : Number(value);
-  else state.filters[field] = toggleValue(state.filters[field], value);
+  state.filters[field] = toggleValue(state.filters[field], value);
   render();
 }
 
@@ -601,6 +720,14 @@ function setup() {
   });
   $('filters-clear').addEventListener('click', () => { clearFilters(); drawFilterPanel(); });
 
+  $('top').addEventListener('click', (e) => {
+    const action = e.target.closest('[data-action]')?.dataset.action;
+    if (action) MENU[action]();
+  });
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-favorite]');
+    if (button && state.canEdit) toggleFavorite(button.dataset.id, button.dataset.favorite);
+  });
   $('grid').addEventListener('click', (e) => {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (action === 'clear') clearFilters();
@@ -677,7 +804,7 @@ if (state.restaurants) route();
 start();
 auth.restore().then((ok) => {
   if (!ok) return;
-  state.canEdit = true;
+  state.signedIn = true;
   render();
-  if ($('detail').open) drawDetail(find($('detail').dataset.id));
+  if (state.canEdit && $('detail').open) drawDetail(find($('detail').dataset.id));
 });

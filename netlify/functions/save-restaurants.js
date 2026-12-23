@@ -19,7 +19,7 @@ function validatePayload(body) {
   const all = [];
   for (const status of ['tested', 'wishlist']) {
     for (const item of body[status]) {
-      const { error, restaurant } = validateRestaurant(item, status, { allowUnrated: true });
+      const { error, restaurant } = validateRestaurant(item, status, { restoring: true });
       if (error) throw new HttpError(400, error);
       all.push(restaurant);
     }
@@ -48,7 +48,6 @@ exports.handler = writeEndpoint(async (body) => {
     const cuisineIdByName = new Map(cuisineRows.rows.map((row) => [row.name, row.id]));
 
     // 2) Supprimer les restaurants absents du payload
-    //    (ratings supprimés en cascade — ON DELETE CASCADE)
     await client.query(
       'DELETE FROM restaurants WHERE NOT (id = ANY($1::bigint[]))',
       [all.map((r) => r.id)]
@@ -73,23 +72,26 @@ exports.handler = writeEndpoint(async (body) => {
         statuses: all.map((r) => r.status),
         datesAdded: all.map((r) => r.dateAdded),
         datesVisited: all.map((r) => r.dateVisited),
+        favoritesJson: all.map((r) => JSON.stringify(r.favorites)),
+        topRanks: all.map((r) => r.topRank),
       };
 
       await client.query(
         `INSERT INTO restaurants
            (id, name, cuisine_type_id, location, address, latitude, longitude,
             price_range, photo_url, google_maps_url, comment, photos, reason,
-            status, date_added, date_visited)
+            status, date_added, date_visited, favorites, top_rank)
          SELECT u.id, u.name, u.cuisine_type_id, u.location, u.address, u.latitude, u.longitude,
                 u.price_range, u.photo_url, u.google_maps_url, u.comment, u.photos::jsonb, u.reason,
-                u.status, u.date_added, u.date_visited
+                u.status, u.date_added, u.date_visited, u.favorites::jsonb, u.top_rank
          FROM unnest(
            $1::bigint[], $2::text[], $3::integer[], $4::text[], $5::text[],
            $6::decimal[], $7::decimal[], $8::text[], $9::text[], $10::text[],
-           $11::text[], $12::text[], $13::text[], $14::text[], $15::date[], $16::date[]
+           $11::text[], $12::text[], $13::text[], $14::text[], $15::date[], $16::date[],
+           $17::text[], $18::smallint[]
          ) AS u(id, name, cuisine_type_id, location, address, latitude, longitude,
                 price_range, photo_url, google_maps_url, comment, photos, reason,
-                status, date_added, date_visited)
+                status, date_added, date_visited, favorites, top_rank)
          ON CONFLICT (id) DO UPDATE SET
            name = EXCLUDED.name,
            cuisine_type_id = EXCLUDED.cuisine_type_id,
@@ -106,39 +108,17 @@ exports.handler = writeEndpoint(async (body) => {
            status = EXCLUDED.status,
            date_added = EXCLUDED.date_added,
            date_visited = EXCLUDED.date_visited,
+           favorites = EXCLUDED.favorites,
+           top_rank = EXCLUDED.top_rank,
            updated_at = CURRENT_TIMESTAMP`,
         [
           cols.ids, cols.names, cols.cuisineIds, cols.locations, cols.addresses,
           cols.latitudes, cols.longitudes, cols.priceRanges, cols.photoUrls, cols.googleMapsUrls,
           cols.comments, cols.photosJson, cols.reasons, cols.statuses, cols.datesAdded, cols.datesVisited,
+          cols.favoritesJson, cols.topRanks,
         ]
       );
     }
-
-    // 4) Notes : upsert des testés (vins null = "vins non testés"), purge des envies
-    const rated = all.filter((r) => r.ratings);
-    if (rated.length > 0) {
-      await client.query(
-        `INSERT INTO ratings (restaurant_id, plats, vins, accueil, lieu)
-         SELECT * FROM unnest($1::bigint[], $2::decimal[], $3::decimal[], $4::decimal[], $5::decimal[])
-         ON CONFLICT (restaurant_id) DO UPDATE SET
-           plats = EXCLUDED.plats,
-           vins = EXCLUDED.vins,
-           accueil = EXCLUDED.accueil,
-           lieu = EXCLUDED.lieu,
-           updated_at = CURRENT_TIMESTAMP`,
-        [
-          rated.map((r) => r.id),
-          rated.map((r) => r.ratings.plats),
-          rated.map((r) => r.ratings.vins),
-          rated.map((r) => r.ratings.accueil),
-          rated.map((r) => r.ratings.lieu),
-        ]
-      );
-    }
-    await client.query(
-      "DELETE FROM ratings USING restaurants r WHERE ratings.restaurant_id = r.id AND r.status = 'wishlist'"
-    );
   });
 
   return { saved: all.length };

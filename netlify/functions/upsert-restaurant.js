@@ -23,8 +23,8 @@ exports.handler = writeEndpoint(async (body) => {
       `INSERT INTO restaurants
          (id, name, cuisine_type_id, location, address, latitude, longitude,
           price_range, photo_url, google_maps_url, comment, photos, reason,
-          status, date_added, date_visited)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16)
+          status, date_added, date_visited, favorites)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13, $14, $15, $16, COALESCE($17::jsonb, '[]'))
        ON CONFLICT (id) DO UPDATE SET
          name = EXCLUDED.name,
          cuisine_type_id = EXCLUDED.cuisine_type_id,
@@ -41,31 +41,18 @@ exports.handler = writeEndpoint(async (body) => {
          status = EXCLUDED.status,
          date_added = EXCLUDED.date_added,
          date_visited = EXCLUDED.date_visited,
+         -- Sans liste reçue (photo ajoutée, position trouvée), les coups de cœur restent
+         favorites = COALESCE($17::jsonb, restaurants.favorites),
+         -- Le top 5 se règle à part (save-top) ; une envie ne peut pas y rester
+         top_rank = CASE WHEN EXCLUDED.status = 'tested' THEN restaurants.top_rank END,
          updated_at = CURRENT_TIMESTAMP`,
       [
         r.id, r.name, cuisine.rows[0].id, r.location, r.address,
         r.coordinates?.lat ?? null, r.coordinates?.lng ?? null,
         r.priceRange, r.photo, r.googleMapsUrl, r.comment, JSON.stringify(r.photos),
-        r.reason, r.status, r.dateAdded, r.dateVisited,
+        r.reason, r.status, r.dateAdded, r.dateVisited, r.favorites && JSON.stringify(r.favorites),
       ]
     );
-
-    // 3) Notes : enregistrées pour un testé, supprimées pour une envie
-    if (r.ratings) {
-      await client.query(
-        `INSERT INTO ratings (restaurant_id, plats, vins, accueil, lieu)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (restaurant_id) DO UPDATE SET
-           plats = EXCLUDED.plats,
-           vins = EXCLUDED.vins,
-           accueil = EXCLUDED.accueil,
-           lieu = EXCLUDED.lieu,
-           updated_at = CURRENT_TIMESTAMP`,
-        [r.id, r.ratings.plats, r.ratings.vins, r.ratings.accueil, r.ratings.lieu]
-      );
-    } else {
-      await client.query('DELETE FROM ratings WHERE restaurant_id = $1', [r.id]);
-    }
   });
 
   return { id: r.id, status: r.status };

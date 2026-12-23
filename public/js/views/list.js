@@ -1,19 +1,15 @@
 /* Tuiles de la liste et états vides. */
 
 import { html } from '../html.js';
-import { formatArea, formatDistance, formatNote } from '../format.js';
-import { ratingOf } from '../rating.js';
+import { formatArea, formatDistance } from '../format.js';
+import { favoritesLine } from '../favorites.js';
 import { distanceTo } from '../geo.js';
 import { UNCLASSIFIED } from '../model.js';
 
 export const metaLine = (r) => [r.cuisine !== UNCLASSIFIED && r.cuisine, formatArea(r.area), r.price].filter(Boolean).join(' · ');
 
-function note(r, rating) {
-  if (r.status === 'wishlist') return null;
-  return rating === null
-    ? html`<span class="unrated">Pas encore noté</span>`
-    : html`<span class="note">${formatNote(rating)}<span class="visually-hidden"> sur 5</span></span>`;
-}
+/** « N° 2 du top 5 » : sur les tuiles, quand le top n'est pas déjà affiché au-dessus. */
+export const topLabel = (r) => r.rank && html`<p class="top-label">N° ${r.rank} de mon top 5</p>`;
 
 export function card(r, position) {
   const [photo] = r.photos;
@@ -23,11 +19,12 @@ export function card(r, position) {
     <a href="#resto-${r.id}">
       ${photo && html`<img class="cover" src="${photo.url}" alt="" loading="lazy" decoding="async">`}
       <div class="card-text">
+        ${topLabel(r)}
         <h2>${r.name}</h2>
         <p class="meta">${metaLine(r)}${km !== null && ` · ${formatDistance(km)}`}</p>
-        ${!photo && excerpt && html`<p class="excerpt">${excerpt}</p>`}
+        ${favoritesLine(r)}
+        ${excerpt && html`<p class="excerpt">${excerpt}</p>`}
       </div>
-      ${note(r, ratingOf(r))}
     </a>
   </article>`;
 }
@@ -43,7 +40,7 @@ export function emptyState({ view, filtered, searchOnly, canEdit }) {
   }
   const wish = view === 'wishlist';
   return html`<div class="empty"><h2>${wish ? 'Pas encore d\'envie' : 'Pas encore d\'adresse testée'}</h2>
-    <p>${wish ? 'Les restos à essayer apparaîtront ici.' : 'Les restos testés et notés apparaîtront ici.'}</p>
+    <p>${wish ? 'Les restos à essayer apparaîtront ici.' : 'Les restos testés apparaîtront ici.'}</p>
     ${canEdit && html`<button type="button" class="btn primary" data-action="add">${wish ? 'Ajouter une envie' : 'Ajouter un resto'}</button>`}</div>`;
 }
 

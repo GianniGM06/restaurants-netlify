@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Les restos de Gianni</title>
-  <meta name="description" content="Le carnet de restos de Gianni : les adresses testées et notées, celles à essayer, et la carte.">
+  <meta name="description" content="Le carnet de restos de Gianni : les adresses testées, celles à essayer, et la carte.">
   <meta property="og:title" content="Les restos de Gianni">
-  <meta property="og:description" content="Les adresses testées et notées, celles à essayer, et la carte.">
+  <meta property="og:description" content="Les adresses testées, celles à essayer, et la carte.">
   <meta property="og:type" content="website">
   <!-- Carnet personnel : pas d'indexation par les moteurs de recherche -->
   <meta name="robots" content="noindex">
@@ -27,7 +27,7 @@
     <a class="brand" href="#testes">Les restos de Gianni</a>
     <nav class="tabs" id="tabs" aria-label="Vues du carnet">
       <a href="#testes" data-view="tested"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#utensils"/></svg>Testés</a>
-      <a href="#envies" data-view="wishlist"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#heart"/></svg>Envies</a>
+      <a href="#envies" data-view="wishlist"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#bookmark"/></svg>Envies</a>
       <a href="#carte" data-view="map"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#map"/></svg>Carte</a>
     </nav>
     <div class="topbar-actions">
@@ -43,7 +43,7 @@
       <p id="count" role="status"></p>
       <label class="sort" id="sort-field"><span class="visually-hidden">Trier par</span>
         <select id="sort">
-          <option value="rating">Mieux notés</option>
+          <option value="loved">Coups de cœur</option>
           <option value="recent">Plus récents</option>
           <option value="distance">Près de moi</option>
           <option value="name">De A à Z</option>
@@ -62,6 +62,7 @@
     </div>
 
     <button type="button" class="btn primary" id="complete-btn" hidden></button>
+    <section class="top" id="top" aria-label="Top 5" hidden></section>
     <div class="grid" id="grid"></div>
 
     <section class="map-view" id="map-view" aria-label="Carte des adresses" hidden>
@@ -84,6 +85,18 @@
   <dialog class="sheet detail" id="detail" aria-labelledby="detail-title"></dialog>
   <dialog class="sheet editor" id="editor" aria-labelledby="editor-title"></dialog>
 
+  <dialog class="sheet small" id="top-editor" aria-labelledby="top-title"></dialog>
+  <dialog class="sheet" id="favorites" aria-labelledby="favorites-title">
+    <div class="sheet-head">
+      <h2 id="favorites-title">Mes coups de cœur</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
+    </div>
+    <div class="sheet-body">
+      <p class="muted">Touche ce qui t'a marqué dans chaque resto. C'est enregistré au fur et à mesure.</p>
+      <ul class="favorites-list" id="favorites-list"></ul>
+    </div>
+  </dialog>
+
   <dialog class="sheet small" id="filters" aria-labelledby="filters-title">
     <div class="sheet-head">
       <h2 id="filters-title">Filtres</h2>
@@ -102,7 +115,9 @@
       <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
     </div>
     <div class="menu-list">
-      <button type="button" data-menu="about"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#circle-help"/></svg>Comment je note</button>
+      <button type="button" data-menu="about"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#circle-help"/></svg>Comment lire ce carnet</button>
+      <button type="button" data-menu="top" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#utensils"/></svg>Mon top 5</button>
+      <button type="button" data-menu="favorites" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#heart"/></svg>Mes coups de cœur</button>
       <button type="button" data-menu="refresh"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#refresh-cw"/></svg>Recharger les adresses</button>
       <button type="button" data-menu="export"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#download"/></svg>Télécharger une sauvegarde</button>
       <button type="button" data-menu="import" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#image"/></svg>Récupérer les photos Google Maps</button>
@@ -146,19 +161,22 @@
 
   <dialog class="sheet small" id="about" aria-labelledby="about-title">
     <div class="sheet-head">
-      <h2 id="about-title">Comment je note</h2>
+      <h2 id="about-title">Comment lire ce carnet</h2>
       <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
     </div>
     <div class="sheet-body prose">
-      <p><strong>Toutes les adresses de ce carnet sont excellentes.</strong> Un 3 sur 5 ici reste un très bon resto, simplement un peu moins marquant que les autres. La plupart ont 4,5 ou plus sur Google Maps : mes notes les comparent entre eux, pas à tous les restos du monde.</p>
-      <h3>La note finale</h3>
+      <p><strong>Tous les restos testés ici sont bons.</strong> Je ne mets donc pas de note : je dis ce qui m'a marqué.</p>
+      <h3>Mon top 5</h3>
+      <p>Mes cinq adresses préférées, dans l'ordre.</p>
+      <h3>Les coups de cœur</h3>
       <dl class="weights">
-        <div><dt>Plats</dt><dd>compte double</dd></div>
-        <div><dt>Vins</dt><dd>compte 1,5 fois : la carte et ce que j'ai goûté</dd></div>
-        <div><dt>Accueil</dt><dd>compte 1,5 fois : le service et l'ambiance</dd></div>
-        <div><dt>Lieu</dt><dd>compte une fois : le cadre et la décoration</dd></div>
+        <div><dt>Nourriture</dt><dd>ce qu'il y a dans l'assiette</dd></div>
+        <div><dt>Boissons</dt><dd>vins, cocktails, cafés et le reste</dd></div>
+        <div><dt>Accueil</dt><dd>le service et l'ambiance</dd></div>
+        <div><dt>Lieu</dt><dd>le cadre et la décoration</dd></div>
+        <div><dt>Prix</dt><dd>on en a pour son argent</dd></div>
       </dl>
-      <p>Si je n'ai pas goûté les vins, ce critère est retiré du calcul : la note n'en souffre pas.</p>
+      <p>Pas de coup de cœur ne veut pas dire que c'était moins bien.</p>
       <h3>Les prix</h3>
       <dl class="weights">
         <div><dt>€</dt><dd>moins de 20 € par personne</dd></div>

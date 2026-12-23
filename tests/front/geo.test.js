@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { distanceKm, distanceTo, mainArea } from '../../public/js/geo.js';
-import { formatDistance, formatMonth, formatNote, today } from '../../public/js/format.js';
+import { formatDistance, formatMonth, today } from '../../public/js/format.js';
 
 describe('distances', () => {
   it('distance nulle au même point, 1 degré de latitude ≈ 111 km', () => {
@@ -29,10 +29,9 @@ describe('mainArea', () => {
 });
 
 describe('mise en forme', () => {
-  it('distances, notes et mois à la française', () => {
+  it('distances et mois à la française', () => {
     expect(formatDistance(0.35)).toBe('350 m');
     expect(formatDistance(2.44)).toBe('2,4 km');
-    expect(formatNote(4.43)).toBe('4,4');
     expect(formatMonth('2025-07-01T00:00:00.000Z')).toBe('juillet 2025');
     expect(formatMonth(null)).toBeNull();
   });

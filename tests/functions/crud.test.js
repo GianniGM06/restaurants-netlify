@@ -8,6 +8,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const queries = [];
 let deleteRowCount = 1;
 let failOnRestaurantUpsert = false;
+let updatedRows = 1;
+let currentTop = [];
+let savedFavorites = [];
 
 const fakePool = {
   query: vi.fn(async (sql, params) => {
@@ -17,6 +20,9 @@ const fakePool = {
     }
     if (/SELECT id FROM cuisine_types/i.test(sql)) return { rows: [{ id: 7 }] };
     if (/DELETE FROM restaurants WHERE id/i.test(sql)) return { rowCount: deleteRowCount, rows: [] };
+    if (/SET favorites = \(/.test(sql)) return { rows: savedFavorites };
+    if (/ORDER BY top_rank/.test(sql)) return { rows: currentTop };
+    if (/SET top_rank = array/.test(sql)) return { rowCount: updatedRows, rows: [] };
     return { rows: [], rowCount: 0 };
   }),
 };
@@ -38,6 +44,8 @@ cjsRequire('../../netlify/functions/lib/db.js').setPoolForTesting(fakePool);
 const { handler: upsertHandler } = cjsRequire('../../netlify/functions/upsert-restaurant.js');
 const { handler: deleteHandler } = cjsRequire('../../netlify/functions/delete-restaurant.js');
 const { handler: sessionHandler } = cjsRequire('../../netlify/functions/session.js');
+const { handler: favoritesHandler } = cjsRequire('../../netlify/functions/save-favorites.js');
+const { handler: topHandler } = cjsRequire('../../netlify/functions/save-top.js');
 const { handler: saveHandler } = cjsRequire('../../netlify/functions/save-restaurants.js');
 
 function post(body, token = 'ghp_valid') {
@@ -53,7 +61,7 @@ const validTested = {
   restaurant: {
     id: 123, name: 'Chez Test', type: 'français', location: '6ème',
     priceRange: '€€€', dateAdded: '2024-06-01',
-    ratings: { plats: 4.5, vins: 4, accueil: 5, lieu: 3.5 },
+    favorites: ['lieu', 'nourriture'],
   },
 };
 
@@ -61,6 +69,9 @@ beforeEach(() => {
   queries.length = 0;
   deleteRowCount = 1;
   failOnRestaurantUpsert = false;
+  updatedRows = 1;
+  currentTop = [];
+  savedFavorites = [];
   githubResponse = { ok: true, json: async () => ({ login: 'GianniGM06' }) };
   // Le cache d'auth (TTL 5 min) fausserait les tests qui réutilisent le même token
   cjsRequire('../../netlify/functions/lib/auth.js').clearAuthCacheForTesting();
@@ -123,19 +134,19 @@ describe('upsert-restaurant — validation', () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it('400 si note hors bornes', async () => {
+  it('400 si un coup de cœur est inconnu', async () => {
     const bad = structuredClone(validTested);
-    bad.restaurant.ratings.plats = 7;
-    const res = await upsertHandler(post(bad));
-    expect(res.statusCode).toBe(400);
+    bad.restaurant.favorites = ['nourriture', 'parking'];
+    expect((await upsertHandler(post(bad))).statusCode).toBe(400);
   });
 
-  it('400 si un testé n\'a pas de notes (protège le rendu)', async () => {
-    const bad = structuredClone(validTested);
-    delete bad.restaurant.ratings;
-    const res = await upsertHandler(post(bad));
-    expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body).message).toMatch(/not/i);
+  it('sans liste de coups de cœur, ceux de la base sont gardés', async () => {
+    const part = structuredClone(validTested);
+    delete part.restaurant.favorites;
+    expect((await upsertHandler(post(part))).statusCode).toBe(200);
+    const { sql, params } = queries.find((q) => /INSERT INTO restaurants/.test(q.sql));
+    expect(params[16]).toBeNull();
+    expect(sql).toMatch(/favorites = COALESCE\(\$17::jsonb, restaurants\.favorites\)/);
   });
 
   it('400 si une URL n\'est pas http(s)', async () => {
@@ -188,19 +199,10 @@ describe('upsert-restaurant — écriture', () => {
     expect(restaurantQuery.params[7]).toBe('€€€');        // price_range persisté
     expect(restaurantQuery.params[13]).toBe('tested');    // status
 
-    const ratingsQuery = queries.find((q) => /INSERT INTO ratings/.test(q.sql));
-    expect(ratingsQuery.params).toEqual([123, 4.5, 4, 5, 3.5]);
+    expect(restaurantQuery.params[16]).toBe('["nourriture","lieu"]'); // toujours dans le même ordre
   });
 
-  it('vins non testés -> vins NULL en base', async () => {
-    const payload = structuredClone(validTested);
-    payload.restaurant.winesNotTested = true;
-    await upsertHandler(post(payload));
-    const ratingsQuery = queries.find((q) => /INSERT INTO ratings/.test(q.sql));
-    expect(ratingsQuery.params[2]).toBeNull();
-  });
-
-  it('wishlist : purge des notes, raison conservée', async () => {
+  it('wishlist : pas de coups de cœur, raison conservée', async () => {
     const payload = {
       status: 'wishlist',
       restaurant: { id: 5, name: 'Envie', type: 'italien', location: '11ème', reason: 'Réputé' },
@@ -208,10 +210,10 @@ describe('upsert-restaurant — écriture', () => {
     const res = await upsertHandler(post(payload));
     expect(res.statusCode).toBe(200);
 
-    expect(queries.some((q) => /DELETE FROM ratings/.test(q.sql) && q.params[0] === 5)).toBe(true);
     const restaurantQuery = queries.find((q) => /INSERT INTO restaurants/.test(q.sql));
     expect(restaurantQuery.params[12]).toBe('Réputé');    // reason
     expect(restaurantQuery.params[13]).toBe('wishlist');
+    expect(restaurantQuery.params[16]).toBe('[]');
   });
 
   it('ROLLBACK puis 500 si une requête échoue', async () => {
@@ -315,8 +317,8 @@ describe('validation commune', () => {
     expect(queries).toHaveLength(0);
   });
 
-  it('un export contenant une ancienne fiche sans notes reste restaurable', async () => {
-    const old = { ...validTested.restaurant, ratings: undefined };
+  it('un export d\'avant les coups de cœur reste restaurable', async () => {
+    const old = { ...validTested.restaurant, favorites: undefined, ratings: { plats: 4, vins: 4, accueil: 4, lieu: 4 } };
     const res = await saveHandler(post({ confirmReplace: true, tested: [old], wishlist: [] }));
     expect(res.statusCode).toBe(200);
   });
@@ -328,12 +330,49 @@ describe('validation commune', () => {
   });
 });
 
-describe('testé pas encore noté', () => {
-  it('ratings: null est accepté et efface les anciennes notes', async () => {
-    const res = await upsertHandler(post({ ...validTested, restaurant: { ...validTested.restaurant, ratings: null } }));
+describe('save-favorites', () => {
+  it('ne change qu\'une clé et rend la liste enregistrée', async () => {
+    savedFavorites = [{ favorites: ['prix', 'lieu'] }];
+    const res = await favoritesHandler(post({ id: '42', key: 'lieu', on: true }));
+    expect(JSON.parse(res.body).favorites).toEqual(['prix', 'lieu']);
+    expect(queries).toHaveLength(1);
+    expect(queries[0].params).toEqual([42, 'lieu', true]);
+  });
+
+  it('400 si invalide, 404 si la fiche n\'est pas testée, 401 sans token', async () => {
+    expect((await favoritesHandler(post({ id: 42, key: 'parking', on: true }))).statusCode).toBe(400);
+    expect((await favoritesHandler(post({ id: 42, key: 'lieu' }))).statusCode).toBe(400);
+    expect((await favoritesHandler(post({ id: 42, key: 'lieu', on: true }, null))).statusCode).toBe(401);
+    expect(queries).toHaveLength(0);
+    expect((await favoritesHandler(post({ id: 42, key: 'lieu', on: true }))).statusCode).toBe(404);
+  });
+});
+
+describe('save-top', () => {
+  it('remplace le top dans l\'ordre donné', async () => {
+    currentTop = [{ id: '4' }];
+    updatedRows = 2;
+    const res = await topHandler(post({ ids: ['9', '4'], before: ['4'] }));
     expect(res.statusCode).toBe(200);
-    expect(queries.some((q) => /INSERT INTO ratings/.test(q.sql))).toBe(false);
-    expect(queries.some((q) => /DELETE FROM ratings/.test(q.sql))).toBe(true);
+    expect(queries.at(-2).params).toEqual([[9, 4]]);
+    expect(queries.at(-1).sql).toBe('COMMIT');
+  });
+
+  it('409 si le top a changé ailleurs : rien n\'est écrit', async () => {
+    currentTop = [{ id: '4' }, { id: '7' }];
+    expect((await topHandler(post({ ids: ['9'], before: ['4'] }))).statusCode).toBe(409);
+    expect(queries.some((q) => /UPDATE/.test(q.sql.replace('FOR UPDATE', '')))).toBe(false);
+  });
+
+  it.each([['six adresses', [1, 2, 3, 4, 5, 6]], ['un doublon', [1, 1]], ['pas une liste', 'x']])('400 : %s', async (_, ids) => {
+    expect((await topHandler(post({ ids, before: [] }))).statusCode).toBe(400);
+    expect(queries).toHaveLength(0);
+  });
+
+  it('annule tout si une adresse n\'est pas un resto testé', async () => {
+    updatedRows = 1;
+    expect((await topHandler(post({ ids: [1, 2], before: [] }))).statusCode).toBe(400);
+    expect(queries.at(-1).sql).toBe('ROLLBACK');
   });
 });
 

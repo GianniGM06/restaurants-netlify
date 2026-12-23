@@ -4,12 +4,12 @@ import { buildRestaurant, enrich, fromApi, mapsUrl, needsGeocoding, prepare, sho
 const values = {
   status: 'tested', name: ' Chez Test ', type: 'Bistrot', location: '11ème', address: '12 rue X',
   priceRange: '€€', googleMapsUrl: '', comment: '', reason: '', dateVisited: '2025-07-14',
-  winesNotTested: false, ratings: { plats: 4, vins: 3, accueil: 5, lieu: 4 }, photos: [],
+  favorites: ['lieu'], photos: [],
 };
 const context = { id: '99', today: '2026-01-01' };
 const existing = {
   id: '7', status: 'tested', address: '12 rue X', dateAdded: '2025-06-02', dateVisited: '2025-07-14',
-  coordinates: { lat: 48.8, lng: 2.3 },
+  coordinates: { lat: 48.8, lng: 2.3 }, topRank: 2,
 };
 
 describe('buildRestaurant', () => {
@@ -25,15 +25,13 @@ describe('buildRestaurant', () => {
     });
   });
 
-  it('vins non goûtés : note nulle, quel que soit le curseur', () => {
-    const r = buildRestaurant({ ...values, winesNotTested: true }, null, context);
-    expect(r.ratings.vins).toBeNull();
+  it('modifier garde la place dans le top et prend les coups de cœur du formulaire', () => {
+    expect(buildRestaurant(values, existing, context)).toMatchObject({ topRank: 2, favorites: ['lieu'] });
   });
 
-  it('une envie n\'a ni notes ni date de visite', () => {
-    const r = buildRestaurant({ ...values, status: 'wishlist', reason: 'Paul' }, null, context);
-    expect(r).toMatchObject({ reason: 'Paul' });
-    expect(r.ratings).toBeUndefined();
+  it('une envie n\'a ni coups de cœur, ni place dans le top, ni date de visite', () => {
+    const r = buildRestaurant({ ...values, status: 'wishlist', reason: 'Paul' }, existing, context);
+    expect(r).toMatchObject({ reason: 'Paul', favorites: [], topRank: null });
     expect(r.dateVisited).toBeUndefined();
   });
 });
@@ -88,6 +86,13 @@ describe('prepare', () => {
   });
 });
 
+describe('rang dans le top', () => {
+  it('sans trou quand une adresse a quitté le top', () => {
+    const list = prepare([{ id: 'a', topRank: 4 }, { id: 'b', topRank: 1 }, { id: 'c' }]);
+    expect(list.map((r) => r.rank)).toEqual([2, 1, null]);
+  });
+});
+
 describe('enrich', () => {
   it.each([
     [{ location: 'Paris', address: '9 Rue de Crussol, 75011 Paris, France' }, '11ème arrondissement'],
@@ -100,12 +105,6 @@ describe('enrich', () => {
   it('les cuisines posées à l\'import comptent comme à classer', () => {
     expect(enrich({ type: 'restaurant' }).cuisine).toBe('à classer');
     expect(enrich({ type: 'coréen' }).cuisine).toBe('coréen');
-  });
-});
-
-describe('noter plus tard', () => {
-  it('n\'invente pas de note', () => {
-    expect(buildRestaurant({ ...values, unrated: true }, null, context).ratings).toBeNull();
   });
 });
 

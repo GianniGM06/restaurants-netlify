@@ -1,6 +1,7 @@
 /* Passage entre le format de l'API et celui de l'appli. */
 
 import { isPhotoUrl, isSafeHttpUrl } from './html.js';
+import { TOP_SIZE } from './favorites.js';
 
 /** Cuisines posées par défaut lors des imports : elles n'apprennent rien au lecteur. */
 export const UNCLASSIFIED = 'à classer';
@@ -41,16 +42,17 @@ export function enrich(r) {
 /**
  * Prépare la liste entière. Tant que toutes les fiches ont le même prix, c'est la
  * valeur par défaut : `price` reste vide et ne s'affiche pas.
+ * `rank` est la place affichée dans le top : sans trou, même si un des cinq a quitté le carnet.
  */
 export function prepare(restaurants) {
   const varied = new Set(restaurants.map((r) => r.priceRange || '€€')).size > 1;
-  return restaurants.map((r) => ({ ...enrich(r), price: varied ? r.priceRange : null }));
+  const top = restaurants.filter((r) => r.topRank).sort((a, b) => a.topRank - b.topRank).slice(0, TOP_SIZE).map((r) => r.id);
+  return restaurants.map((r) => ({ ...enrich(r), price: varied ? r.priceRange : null, rank: top.indexOf(r.id) + 1 || null }));
 }
 
 /** Ce qui manque à une fiche, pour la passer en revue (propriétaire). */
 export const GAPS = [
   { key: 'cuisine', label: 'Sans cuisine', missing: (r) => r.cuisine === UNCLASSIFIED },
-  { key: 'note', label: 'Sans note', missing: (r) => r.status === 'tested' && !r.ratings },
   { key: 'address', label: 'Sans adresse', missing: (r) => !r.address },
   { key: 'photo', label: 'Sans photo', missing: (r) => r.photos.length === 0 },
 ];
@@ -65,7 +67,7 @@ export function fromApi(json) {
     } else if (r.photo) {
       photos.sort((a, b) => (b.url === r.photo) - (a.url === r.photo));
     }
-    return { ...r, id: String(r.id), status, photo: null, photos };
+    return { ...r, id: String(r.id), status, photo: null, photos, favorites: r.favorites || [], topRank: r.topRank || null };
   };
   return prepare([
     ...(json.tested || []).map(adopt('tested')),
@@ -76,7 +78,7 @@ export function fromApi(json) {
 /**
  * Fiche à enregistrer à partir des valeurs du formulaire.
  * `existing` est la fiche modifiée (null pour un ajout) : ce que le formulaire
- * ne montre pas (date d'ajout, position) en est repris.
+ * ne montre pas (date d'ajout, position, place dans le top) en est repris.
  */
 export function buildRestaurant(values, existing, { id, today }) {
   const tested = values.status === 'tested';
@@ -99,9 +101,11 @@ export function buildRestaurant(values, existing, { id, today }) {
   };
   if (tested) {
     restaurant.dateVisited = values.dateVisited || null;
-    restaurant.winesNotTested = !values.unrated && values.winesNotTested;
-    restaurant.ratings = values.unrated ? null : { ...values.ratings, vins: values.winesNotTested ? null : values.ratings.vins };
+    restaurant.favorites = values.favorites;
+    restaurant.topRank = existing?.topRank ?? null;
   } else {
+    restaurant.favorites = [];
+    restaurant.topRank = null;
     restaurant.reason = values.reason.trim();
   }
   return restaurant;

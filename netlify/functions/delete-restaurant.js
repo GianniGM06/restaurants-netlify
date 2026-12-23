@@ -1,4 +1,4 @@
-/* POST /api/delete-restaurant — supprime UN restaurant (notes en cascade).
+/* POST /api/delete-restaurant — supprime UN restaurant.
    Body : { id } */
 
 const { getPool } = require('./lib/db.js');

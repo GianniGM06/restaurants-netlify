@@ -26,6 +26,21 @@ export function setupDialogs() {
   }
 }
 
+/** Une fenêtre où `changed()` est vrai ne se ferme pas sans confirmation. Rend la question, à poser ailleurs au besoin. */
+export function guardUnsaved(dialog, changed) {
+  const mayLeave = async () => !changed() || confirmDialog({
+    title: 'Abandonner ta saisie ?',
+    text: 'Ce que tu as changé n\'est pas enregistré.',
+    action: 'Abandonner',
+  });
+  dialog.oncancel = async (e) => {
+    if (e.target !== dialog || !changed()) return;
+    e.preventDefault();
+    if (await mayLeave()) dialog.close();
+  };
+  return mayLeave;
+}
+
 /** Résout à true si l'utilisateur confirme. */
 export function confirmDialog({ title, text, action }) {
   const dialog = document.getElementById('confirm');

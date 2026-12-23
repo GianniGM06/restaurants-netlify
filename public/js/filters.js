@@ -1,11 +1,10 @@
 /* Logique pure des filtres et du tri, sans dépendance au DOM. */
 
-import { ratingOf } from './rating.js';
 import { distanceTo } from './geo.js';
 import { GAPS } from './model.js';
 
 /**
- * @typedef {{ cuisines: string[], prices: string[], locations: string[], gaps?: string[], query?: string, minRating?: number|null }} Filters
+ * @typedef {{ cuisines: string[], prices: string[], locations: string[], favorites?: string[], gaps?: string[], query?: string }} Filters
  */
 
 /** Minuscules sans accents : « thai » trouve « Thaï ». */
@@ -16,11 +15,12 @@ export function normalize(value) {
 /**
  * Filtre selon les critères actifs (un critère vide laisse tout passer).
  * `query` : chaque mot doit se trouver dans le nom, la cuisine, le lieu,
- * l'adresse, le commentaire ou la raison. `minRating` exclut les non-notés.
+ * l'adresse, le commentaire ou la raison. `favorites` : tous les coups de cœur
+ * demandés, pour trouver par exemple un beau lieu où l'on boit bien.
  */
 export function applyFilters(restaurants, filters) {
   const words = normalize(filters.query).split(/\s+/).filter(Boolean);
-  const minRating = filters.minRating || null;
+  const loved = filters.favorites || [];
   const gaps = GAPS.filter(({ key }) => filters.gaps?.includes(key));
 
   return restaurants.filter((r) => {
@@ -28,10 +28,7 @@ export function applyFilters(restaurants, filters) {
     if (filters.prices.length > 0 && !filters.prices.includes(r.priceRange || '€€')) return false;
     if (filters.locations.length > 0 && !filters.locations.includes(r.area ?? r.location)) return false;
     if (gaps.length > 0 && !gaps.some(({ missing }) => missing(r))) return false;
-    if (minRating !== null) {
-      const rating = ratingOf(r);
-      if (rating === null || rating < minRating) return false;
-    }
+    if (!loved.every((key) => r.favorites?.includes(key))) return false;
     if (words.length === 0) return true;
     const haystack = normalize([r.name, r.type, r.location, r.area, r.address, r.comment, r.reason].filter(Boolean).join(' '));
     return words.every((word) => haystack.includes(word));
@@ -45,7 +42,7 @@ export function toggleValue(list, value) {
 
 /** Nombre de critères actifs, recherche exclue (elle est visible dans son champ). */
 export function countActiveFilters(filters) {
-  return filters.cuisines.length + filters.prices.length + filters.locations.length + (filters.gaps?.length || 0) + (filters.minRating ? 1 : 0);
+  return filters.cuisines.length + filters.prices.length + filters.locations.length + (filters.favorites?.length || 0) + (filters.gaps?.length || 0);
 }
 
 export function hasActiveFilters(filters) {
@@ -54,7 +51,7 @@ export function hasActiveFilters(filters) {
 
 /** @returns {Filters} */
 export function emptyFilters() {
-  return { cuisines: [], prices: [], locations: [], gaps: [], query: '', minRating: null };
+  return { cuisines: [], prices: [], locations: [], favorites: [], gaps: [], query: '' };
 }
 
 /** Valeurs d'un champ avec leur nombre de fiches, les plus fréquentes d'abord. */
@@ -69,9 +66,9 @@ export function facet(restaurants, field) {
 }
 
 /**
- * Trie (nouveau tableau). 'recent' : date d'ajout décroissante ; 'rating' : note
- * décroissante, non-notés en fin, et à égalité les fiches avec photo ; 'name' : A→Z ; 'distance' : depuis `position`,
- * non-situés en fin, et retombe sur 'recent' sans position.
+ * Trie (nouveau tableau). 'recent' : date d'ajout décroissante ; 'loved' : le top 5 dans
+ * l'ordre, puis les plus de coups de cœur, et à égalité les fiches avec photo ; 'name' : A→Z ;
+ * 'distance' : depuis `position`, non-situés en fin, et retombe sur 'recent' sans position.
  */
 export function sortRestaurants(restaurants, sortKey = 'recent', position = null) {
   const recent = (a, b) =>
@@ -80,7 +77,8 @@ export function sortRestaurants(restaurants, sortKey = 'recent', position = null
 
   const comparators = {
     recent,
-    rating: (a, b) => (ratingOf(b) ?? -1) - (ratingOf(a) ?? -1)
+    loved: (a, b) => (a.rank ?? Number.MAX_VALUE) - (b.rank ?? Number.MAX_VALUE)
+      || (b.favorites?.length || 0) - (a.favorites?.length || 0)
       || (b.photos?.length > 0) - (a.photos?.length > 0) || recent(a, b),
     name: (a, b) => (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' }),
     distance: (a, b) => {
