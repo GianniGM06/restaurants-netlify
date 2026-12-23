@@ -74,8 +74,10 @@ CREATE TRIGGER update_ratings_updated_at
     BEFORE UPDATE ON ratings 
     FOR EACH ROW EXECUTE PROCEDURE update_updated_at_column();
 
--- Données initiales des types de cuisine
-INSERT INTO cuisine_types (name, emoji) VALUES 
+-- Types de cuisine de départ, seulement sur une base neuve : rejouer le script
+-- ne doit pas ramener des types supprimés depuis
+INSERT INTO cuisine_types (name, emoji)
+SELECT name, emoji FROM (VALUES
     ('français', '🥖'),
     ('italien', '🍕'),
     ('asiatique', '🍜'),
@@ -96,7 +98,8 @@ INSERT INTO cuisine_types (name, emoji) VALUES
     ('gastronomique', '⭐'),
     ('fast-food', '🍟'),
     ('desserts', '🍰')
-ON CONFLICT (name) DO NOTHING;
+) AS depart (name, emoji)
+WHERE NOT EXISTS (SELECT 1 FROM cuisine_types);
 
 -- Vue pour récupérer facilement les restaurants avec leurs infos complètes
 CREATE OR REPLACE VIEW restaurants_full AS
