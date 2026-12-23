@@ -1,8 +1,10 @@
-/* Thème appliqué avant le premier paint (anti-flash).
-   Script classique bloquant, chargé dans <head> — externe pour rester
-   compatible avec un CSP sans 'unsafe-inline'. Le toggle vit dans theme.js. */
-(function () {
-  var saved = localStorage.getItem('theme');
-  var theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  document.documentElement.setAttribute('data-bs-theme', theme);
-})();
+/* Applique le thème choisi avant le premier affichage (évite le flash). Le
+   carnet est sombre tant qu'on n'a pas choisi le clair. Script classique et
+   externe : compatible avec un CSP sans 'unsafe-inline'. */
+window.applyTheme = function (theme) {
+  var light = theme === 'light';
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  // Couleur de la barre du navigateur : la même que --bg dans styles.css
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f4f1e8' : '#0c1d15';
+};
+window.applyTheme(localStorage.getItem('theme'));

@@ -31,13 +31,24 @@ async function authenticateRequest(event) {
   }
   authCache.delete(token);
 
-  const response = await fetch('https://api.github.com/user', {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github.v3+json',
-      'User-Agent': 'restaurants-netlify',
-    },
-  });
+  let response;
+  try {
+    response = await fetch('https://api.github.com/user', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github.v3+json',
+        'User-Agent': 'restaurants-netlify',
+      },
+      signal: AbortSignal.timeout(6000),
+    });
+  } catch {
+    return { ok: false, status: 503, message: 'GitHub ne répond pas : impossible de vérifier ton accès pour le moment' };
+  }
+
+  // Une panne ou une limite de débit GitHub ne veut pas dire que le token est mauvais
+  if (response.status >= 500 || response.status === 429) {
+    return { ok: false, status: 503, message: 'GitHub ne répond pas : impossible de vérifier ton accès pour le moment' };
+  }
 
   if (!response.ok) {
     return { ok: false, status: 401, message: 'Token GitHub invalide' };

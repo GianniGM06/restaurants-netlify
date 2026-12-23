@@ -1,578 +1,186 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Restos - Gianni</title>
-    <meta name="description" content="Carnet gastronomique personnel : restaurants testés et notés, wishlist, carte interactive.">
-    <meta property="og:title" content="Les Restos de Gianni">
-    <meta property="og:description" content="Carnet gastronomique personnel : restaurants testés et notés, wishlist, carte interactive.">
-    <meta property="og:type" content="website">
-    <!-- App personnelle : pas d'indexation par les moteurs de recherche (décision D7) -->
-    <meta name="robots" content="noindex">
-    <!-- Favicon SVG inline (l'ancien PNG référencé n'existait pas : 404 à chaque visite) -->
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%BD%EF%B8%8F%3C/text%3E%3C/svg%3E">
-    <!-- Bootstrap 5.3.8 + Icons 1.13.1 auto-hébergés (aucun CDN au runtime) -->
-    <link href="vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="vendor/bootstrap-icons/bootstrap-icons.min.css">
-    <!-- Leaflet CSS chargé dynamiquement par script.js à l'ouverture de l'onglet Carte -->
-    <!-- Thème appliqué avant le premier paint (anti-flash) ; le toggle est géré par theme.js -->
-    <script src="theme-init.js"></script>
-    <!-- Custom CSS -->
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Les restos de Gianni</title>
+  <meta name="description" content="Le carnet de restos de Gianni : les adresses testées et notées, celles à essayer, et la carte.">
+  <meta property="og:title" content="Les restos de Gianni">
+  <meta property="og:description" content="Les adresses testées et notées, celles à essayer, et la carte.">
+  <meta property="og:type" content="website">
+  <!-- Carnet personnel : pas d'indexation par les moteurs de recherche -->
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0c1d15">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <!-- Thème choisi appliqué avant le premier affichage -->
+  <script src="theme-init.js"></script>
+  <link rel="preload" href="vendor/fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
 </head>
 <body>
-    <!-- Skip link accessibilité -->
-    <a href="#main-content" class="visually-hidden-focusable position-absolute top-0 start-0 p-2 bg-primary text-white fw-bold" style="z-index:9999;">Aller au contenu principal</a>
-    <!-- Navbar -->
-    <nav class="navbar navbar-expand-lg fixed-top">
-        <div class="container">
-            <a class="navbar-brand fw-semibold" href="#">
-                <i class="bi bi-cup-hot" aria-hidden="true"></i>
-                Les Restos de Gianni
-                <span id="status-badge" class="badge bg-secondary">Chargement…</span>
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-label="Ouvrir le menu">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto align-items-lg-center">
-                    <li class="nav-item">
-                        <button class="btn btn-nav" id="faq-btn" title="Questions fréquentes">
-                            <i class="bi bi-question-circle" aria-hidden="true"></i> FAQ
-                        </button>
-                    </li>
-                    <li class="nav-item">
-                        <button class="btn btn-nav" id="sync-btn" title="Recharger les données">
-                            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualiser
-                        </button>
-                    </li>
-                    <li class="nav-item">
-                        <button class="btn btn-nav" id="export-btn" title="Télécharger une sauvegarde de vos données (JSON)">
-                            <i class="bi bi-download" aria-hidden="true"></i> Exporter
-                        </button>
-                    </li>
-                    <li class="nav-item dropdown">
-                        <button class="btn btn-nav dropdown-toggle" id="githubDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-github" aria-hidden="true"></i> GitHub
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="githubDropdown">
-                            <li><button class="dropdown-item" id="github-config">
-                                <i class="bi bi-gear" aria-hidden="true"></i> Connexion GitHub
-                            </button></li>
-                        </ul>
-                    </li>
-                    <li class="nav-item">
-                        <button class="btn btn-nav btn-icon" id="theme-toggle" aria-label="Changer de thème">
-                            <i class="bi bi-moon" aria-hidden="true"></i>
-                        </button>
-                    </li>
-                </ul>
-            </div>
-        </div>
+  <a class="skip" href="#contenu" id="skip-link">Aller aux adresses</a>
+
+  <header class="topbar">
+    <a class="brand" href="#testes">Les restos de Gianni</a>
+    <nav class="tabs" id="tabs" aria-label="Vues du carnet">
+      <a href="#testes" data-view="tested"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#utensils"/></svg>Testés</a>
+      <a href="#envies" data-view="wishlist"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#heart"/></svg>Envies</a>
+      <a href="#carte" data-view="map"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#map"/></svg>Carte</a>
     </nav>
-
-    <main class="container" id="main-content" style="margin-top: 80px;">
-        <div class="main-container">
-            <!-- Hero Section -->
-            <div class="hero-section">
-                <h1 class="hero-title">Ma liste de restos</h1>
-                <p class="hero-subtitle">Les adresses que j'ai testées et celles que je veux découvrir.</p>
-
-                <div class="d-flex justify-content-center flex-wrap gap-2 mb-4">
-                    <button class="btn btn-primary" id="nearby-restaurants-btn">
-                        <i class="bi bi-geo-alt" aria-hidden="true"></i> Restaurants près de moi
-                    </button>
-                    <button class="btn btn-outline-secondary" id="sync-btn-hero">
-                        <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualiser
-                    </button>
-                </div>
-
-                <!-- Indicateur dynamique selon le mode -->
-                <div class="mode-pill is-info" id="mode-indicator">
-                    <i class="bi bi-hourglass-split" aria-hidden="true"></i>
-                    Chargement…
-                </div>
-            </div>
-
-            <!-- Stats Section -->
-            <div class="container stats-section">
-                <div class="row g-3">
-                    <div class="col-md-4">
-                        <div class="stats-card h-100">
-                            <p class="stats-value" id="tested-count">0</p>
-                            <p class="stats-label"><i class="bi bi-star" aria-hidden="true"></i> Restaurants testés</p>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="stats-card h-100">
-                            <p class="stats-value" id="wishlist-count">0</p>
-                            <p class="stats-label"><i class="bi bi-heart" aria-hidden="true"></i> Dans ma wishlist</p>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="stats-card h-100">
-                            <p class="stats-value" id="avg-rating">--</p>
-                            <p class="stats-label"><i class="bi bi-trophy" aria-hidden="true"></i> Note moyenne</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Navigation Tabs -->
-            <div class="container">
-                <ul class="nav nav-pills nav-fill mb-4" id="mainTabs" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active" id="tested-tab" data-bs-toggle="pill" data-bs-target="#tested" type="button">
-                            <i class="bi bi-star-fill"></i> Restaurants Testés
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="wishlist-tab" data-bs-toggle="pill" data-bs-target="#wishlist" type="button">
-                            <i class="bi bi-heart-fill"></i> Wishlist
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="map-tab" data-bs-toggle="pill" data-bs-target="#map-section" type="button">
-                            <i class="bi bi-geo-alt-fill"></i> Carte Interactive
-                        </button>
-                    </li>
-                </ul>
-            </div>
-
-            <!-- Barre de filtres (à insérer après les onglets de navigation et avant le contenu des onglets) -->
-<!-- Barre de filtres -->
-<div class="filters-container" id="filters-container">
-    <div class="container">
-        <div class="filters-row">
-            <!-- Recherche par nom -->
-            <div class="filter-group filter-group-search">
-                <label class="visually-hidden" for="search-input">Rechercher un restaurant</label>
-                <div class="search-field">
-                    <i class="bi bi-search" aria-hidden="true"></i>
-                    <input type="search" class="form-control" id="search-input"
-                           placeholder="Rechercher (nom, commentaire, adresse)…" autocomplete="off">
-                </div>
-            </div>
-
-            <!-- Filtre Type de cuisine -->
-            <div class="filter-group">
-                <label class="filter-label">Cuisine</label>
-                <div class="dropdown">
-                    <button class="btn btn-outline-secondary dropdown-toggle filter-dropdown-btn" type="button" id="cuisineDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false">
-                        Choisir...
-                    </button>
-                    <ul class="dropdown-menu filter-dropdown-menu" id="cuisine-dropdown-menu" aria-labelledby="cuisineDropdownBtn">
-                        <!-- Options générées dynamiquement -->
-                    </ul>
-                </div>
-            </div>
-
-            <!-- Filtre Prix -->
-            <div class="filter-group">
-                <label class="filter-label">Prix</label>
-                <div class="price-checkboxes">
-                    <label class="price-checkbox" data-price="€">
-                        <input type="checkbox" value="€">
-                        <span>€</span>
-                    </label>
-                    <label class="price-checkbox" data-price="€€">
-                        <input type="checkbox" value="€€">
-                        <span>€€</span>
-                    </label>
-                    <label class="price-checkbox" data-price="€€€">
-                        <input type="checkbox" value="€€€">
-                        <span>€€€</span>
-                    </label>
-                    <label class="price-checkbox" data-price="€€€€">
-                        <input type="checkbox" value="€€€€">
-                        <span>€€€€</span>
-                    </label>
-                </div>
-            </div>
-
-            <!-- Filtre Note minimale -->
-            <div class="filter-group">
-                <label class="filter-label" id="rating-chips-label">Note min.</label>
-                <div class="price-checkboxes" id="rating-chips" role="group" aria-labelledby="rating-chips-label">
-                    <button type="button" class="price-checkbox rating-chip" data-min-rating="3">3+</button>
-                    <button type="button" class="price-checkbox rating-chip" data-min-rating="4">4+</button>
-                    <button type="button" class="price-checkbox rating-chip" data-min-rating="4.5">4.5+</button>
-                </div>
-            </div>
-
-            <!-- Filtre Localisation -->
-            <div class="filter-group">
-                <label class="filter-label">Lieu</label>
-                <div class="dropdown">
-                    <button class="btn btn-outline-secondary dropdown-toggle filter-dropdown-btn" type="button" id="locationDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false">
-                        Choisir...
-                    </button>
-                    <ul class="dropdown-menu filter-dropdown-menu" id="location-dropdown-menu" aria-labelledby="locationDropdownBtn">
-                        <!-- Options générées dynamiquement -->
-                    </ul>
-                </div>
-            </div>
-
-            <!-- Actions et compteur -->
-            <div class="filters-actions">
-                <label class="visually-hidden" for="sort-select">Trier par</label>
-                <select id="sort-select" class="form-select sort-select">
-                    <option value="recent" selected>Plus récents</option>
-                    <option value="rating">Meilleure note</option>
-                    <option value="name">Nom A→Z</option>
-                    <option value="distance" disabled title="Localisez-vous d'abord (onglet Carte)">Distance</option>
-                </select>
-                <span class="results-count" id="results-count">-- restaurants</span>
-                <button class="clear-filters-btn" id="clear-filters-btn" disabled>
-                    <i class="bi bi-x-circle"></i> Effacer
-                </button>
-            </div>
-        </div>
-
-        <!-- Badges des cuisines sélectionnées -->
-        <div class="cuisine-badges" id="cuisine-badges" aria-live="polite" aria-label="Filtres cuisine actifs"></div>
-
-        <!-- Badges des localisations sélectionnées -->
-        <div class="location-badges" id="location-badges" aria-live="polite" aria-label="Filtres localisation actifs"></div>
+    <div class="topbar-actions">
+      <button type="button" class="btn primary" id="add-btn" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#plus"/></svg><span>Ajouter</span></button>
+      <button type="button" class="icon-btn" id="theme-btn" aria-label="Passer en clair"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#sun"/></svg></button>
+      <button type="button" class="icon-btn" id="menu-btn" aria-label="Menu"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#ellipsis"/></svg></button>
     </div>
-</div>
+  </header>
 
-            <!-- Tab Content -->
-            <div class="tab-content p-4" id="mainTabContent">
-                <!-- Tested Restaurants -->
-                <div class="tab-pane fade show active" id="tested" role="tabpanel">
-                    <div class="d-flex justify-content-between align-items-center mb-4">
-                        <h2 class="h4 mb-0 section-title">Mes découvertes</h2>
-                        <button class="btn btn-primary edit-only" id="add-tested" style="display: none;">
-                            <i class="bi bi-plus-lg"></i> Ajouter un restaurant
-                        </button>
-                    </div>
-                    <div class="row" id="tested-grid">
-                        <!-- Généré par JavaScript -->
-                    </div>
-                </div>
+  <main id="contenu" tabindex="-1">
+    <div class="title">
+      <h1 id="title">Testés</h1>
+      <p id="count" role="status"></p>
+      <label class="sort" id="sort-field"><span class="visually-hidden">Trier par</span>
+        <select id="sort">
+          <option value="rating">Mieux notés</option>
+          <option value="recent">Plus récents</option>
+          <option value="distance">Près de moi</option>
+          <option value="name">De A à Z</option>
+        </select>
+      </label>
+    </div>
+    <p class="notice" id="notice" role="status" hidden></p>
 
-                <!-- Wishlist -->
-                <div class="tab-pane fade" id="wishlist" role="tabpanel">
-                    <div class="d-flex justify-content-between align-items-center mb-4">
-                        <h2 class="h4 mb-0 section-title">Ma liste d'envies</h2>
-                        <button class="btn btn-success edit-only" id="add-wishlist" style="display: none;">
-                            <i class="bi bi-plus-lg"></i> Ajouter une envie
-                        </button>
-                    </div>
-                    <div class="row" id="wishlist-grid">
-                        <!-- Généré par JavaScript -->
-                    </div>
-                </div>
-
-                <!-- Map -->
-<div class="tab-pane fade" id="map-section" role="tabpanel">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2 class="h4 mb-0 section-title">Carte interactive</h2>
-        <button class="btn btn-outline-primary" id="geolocate-btn">
-            <i class="bi bi-geo-alt-fill"></i> Me localiser
-        </button>
+    <div class="toolbar" id="toolbar" role="search">
+      <div class="search">
+        <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#search"/></svg>
+        <input type="search" id="search" placeholder="Nom, cuisine, quartier" aria-label="Rechercher un resto" autocomplete="off" enterkeyhint="search">
+      </div>
+      <button type="button" class="chip" id="filters-btn"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#sliders-horizontal"/></svg><span>Filtres</span><b id="filters-count" hidden></b></button>
+      <div class="chips" id="chips"></div>
     </div>
 
-    <!-- Autour de moi : position détectée (modifiable) + restos les plus proches -->
-    <div class="nearby-panel" id="nearby-panel">
-        <div class="nearby-position">
-            <label class="filter-label" for="nearby-address">Autour de</label>
-            <div class="search-field nearby-address-field">
-                <i class="bi bi-geo-alt" aria-hidden="true"></i>
-                <input type="search" class="form-control" id="nearby-address"
-                       placeholder="Me localiser, ou saisir une adresse puis Entrée…" autocomplete="off">
-            </div>
-        </div>
-        <p class="nearby-hint text-muted" id="nearby-status">
-            Cliquez sur « Me localiser » ou saisissez une adresse pour classer vos restos du plus proche au plus lointain.
-        </p>
-        <ol class="nearby-list" id="nearby-list"></ol>
-        <p class="nearby-missing text-muted" id="nearby-missing" hidden></p>
-        <button type="button" class="btn btn-outline-secondary btn-sm edit-only" id="geocode-missing-btn" style="display: none;">
-            <i class="bi bi-geo" aria-hidden="true"></i> Géocoder les adresses manquantes
-        </button>
+    <button type="button" class="btn primary" id="complete-btn" hidden></button>
+    <div class="grid" id="grid"></div>
+
+    <section class="map-view" id="map-view" aria-label="Carte des adresses" hidden>
+      <div class="map-frame">
+        <div class="map" id="map"></div>
+        <button type="button" class="btn" id="locate-btn"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#locate-fixed"/></svg>Près de moi</button>
+      </div>
+      <div class="map-side">
+        <form class="around" id="around-form">
+          <label for="around">Autour de</label>
+          <input type="search" id="around" placeholder="Une adresse, un quartier" autocomplete="off" enterkeyhint="search">
+        </form>
+        <ol class="near" id="near"></ol>
+        <p class="muted" id="unplaced" hidden></p>
+        <button type="button" class="btn" id="geocode-btn" data-owner hidden>Situer les adresses manquantes</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="sheet detail" id="detail" aria-labelledby="detail-title"></dialog>
+  <dialog class="sheet editor" id="editor" aria-labelledby="editor-title"></dialog>
+
+  <dialog class="sheet small" id="filters" aria-labelledby="filters-title">
+    <div class="sheet-head">
+      <h2 id="filters-title">Filtres</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
     </div>
-
-    <div id="map"></div>
-</div>
-            </div>
-        </div>
-    </main>
-
-    <!-- Floating Add Button -->
-    <button id="floating-add-btn" class="btn btn-primary add-button edit-only" title="Ajouter" style="display: none;">
-        <i class="bi bi-plus-lg"></i>
-    </button>
-
-    <!-- Modal d'ajout/modification -->
-    <div class="modal fade" id="restaurant-modal" tabindex="-1">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="modal-title">Ajouter un restaurant</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <form id="restaurant-form">
-                        <input type="hidden" id="restaurant-id">
-                        <input type="hidden" id="restaurant-type">
-                        
-                        <!-- Informations de base -->
-                        <div class="row mb-3">
-                            <div class="col-md-8">
-                                <label class="form-label">Nom du restaurant *</label>
-                                <input type="text" class="form-control" id="restaurant-name" required>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="restaurant-cuisine">Type de cuisine *</label>
-                                <input type="text" class="form-control" id="restaurant-cuisine" required
-                                       placeholder="Tapez ou choisissez…" list="cuisine-options" autocomplete="off">
-                                <datalist id="cuisine-options"></datalist>
-                            </div>
-                        </div>
-
-                        <div class="row mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label">Localisation *</label>
-                                <input type="text" class="form-control" id="restaurant-location" required placeholder="ex: 6ème arrondissement">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Prix</label>
-                                <div class="position-relative">
-                                    <select class="form-control pe-4" id="restaurant-price">
-                                        <option value="€">€ (moins de 20€)</option>
-                                        <option value="€€" selected>€€ (20-40€)</option>
-                                        <option value="€€€">€€€ (40-80€)</option>
-                                        <option value="€€€€">€€€€ (plus de 80€)</option>
-                                    </select>
-                                    <i class="bi bi-chevron-down position-absolute" style="right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; color: #6c757d;"></i>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="row mb-3">
-    <div class="col-md-6">
-        <label class="form-label">Adresse complète</label>
-        <input type="text" class="form-control" id="restaurant-address" placeholder="Pour la géolocalisation">
+    <form class="sheet-body" id="filters-form"></form>
+    <div class="sheet-foot">
+      <button type="button" class="btn" id="filters-clear">Tout effacer</button>
+      <button type="button" class="btn primary" id="filters-apply" data-close></button>
     </div>
-    <div class="col-md-6">
-        <label class="form-label">Lien Google Maps</label>
-        <input type="url" class="form-control" id="restaurant-google-maps" placeholder="https://maps.google.com/...">
+  </dialog>
+
+  <dialog class="sheet small" id="menu" aria-labelledby="menu-title">
+    <div class="sheet-head">
+      <h2 id="menu-title">Menu</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
     </div>
-</div>
-
-<!-- Le champ « Photo (URL) » isolé a fusionné avec la galerie :
-     la première photo de la galerie sert de photo de card -->
-<input type="hidden" id="restaurant-photo" value="">
-
-                        <!-- Section notes (restaurants testés) -->
-                        <div id="ratings-section" style="display: none;">
-                            <h6 class="mb-3 text-primary"><span aria-hidden="true">📊</span> Notations</h6>
-                            <div class="row mb-3">
-                                <div class="col-md-6">
-                                    <label class="form-label">🍽️ Plats (coefficient x2)</label>
-                                    <input type="range" class="form-range" id="rating-plats" min="1" max="5" step="0.5" value="5">
-                                    <div class="text-center"><span id="plats-value">5.0</span>/5</div>
-                                </div>
-                                <div class="col-md-6">
-    <div class="d-flex justify-content-between align-items-center mb-2">
-        <label class="form-label mb-0">🍷 Vins (coefficient x1.5)</label>
-        <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="wines-not-tested">
-            <label class="form-check-label" for="wines-not-tested">
-                <small>Non testé</small>
-            </label>
-        </div>
+    <div class="menu-list">
+      <button type="button" data-menu="about"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#circle-help"/></svg>Comment je note</button>
+      <button type="button" data-menu="refresh"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#refresh-cw"/></svg>Recharger les adresses</button>
+      <button type="button" data-menu="export"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#download"/></svg>Télécharger une sauvegarde</button>
+      <button type="button" data-menu="import" data-owner hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#image"/></svg>Récupérer les photos Google Maps</button>
+      <button type="button" data-menu="login" id="menu-login"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#key-round"/></svg>Connexion de Gianni</button>
+      <button type="button" data-menu="logout" id="menu-logout" hidden><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#log-out"/></svg><span id="logout-label">Se déconnecter</span></button>
     </div>
-    <input type="range" class="form-range" id="rating-vins" min="1" max="5" step="0.5" value="5">
-    <div class="text-center"><span id="vins-value">5.0</span>/5</div>
-</div>
-                            </div>
-                            <div class="row mb-3">
-                                <div class="col-md-6">
-                                    <label class="form-label">😊 Accueil (coefficient x1.5)</label>
-                                    <input type="range" class="form-range" id="rating-accueil" min="1" max="5" step="0.5" value="5">
-                                    <div class="text-center"><span id="accueil-value">5.0</span>/5</div>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label">🏛️ Lieu (coefficient x1)</label>
-                                    <input type="range" class="form-range" id="rating-lieu" min="1" max="5" step="0.5" value="5">
-                                    <div class="text-center"><span id="lieu-value">5.0</span>/5</div>
-                                </div>
-                            </div>
-                        </div>
+  </dialog>
 
-                        <!-- Section wishlist -->
-                        <div id="wishlist-section" style="display: none;">
-                            <div class="mb-3">
-                                <label class="form-label">💡 Pourquoi voulez-vous tester ce restaurant ?</label>
-                                <textarea class="form-control" id="restaurant-reason" rows="2" placeholder="ex: Recommandé par un ami..."></textarea>
-                            </div>
-                        </div>
-
-                        <!-- Commentaire -->
-                        <div class="mb-3">
-                            <label class="form-label">💬 Commentaire</label>
-                            <textarea class="form-control" id="restaurant-comment" rows="3" placeholder="Vos impressions, recommandations..."></textarea>
-                        </div>
-                        <!-- Section Photos -->
-<div id="photos-section" style="display: none;">
-    <h6 class="mb-3 text-primary"><span aria-hidden="true">📸</span> Galerie Photos</h6>
-    <div id="photos-container">
-        <!-- Photos générées dynamiquement -->
+  <dialog class="sheet small" id="import" aria-labelledby="import-title">
+    <div class="sheet-head">
+      <h2 id="import-title">Photos Google Maps</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
     </div>
-    <button type="button" class="btn btn-outline-primary btn-sm mt-2" id="add-photo-btn">
-        <i class="bi bi-plus-lg"></i> Ajouter une photo
-    </button>
-    <small class="text-muted d-block mt-1">Maximum 10 photos</small>
-</div>
-                    </form>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                    <button type="button" class="btn btn-primary" id="save-restaurant-btn">Enregistrer</button>
-                </div>
-            </div>
-        </div>
+    <form class="sheet-body" id="import-form">
+      <p id="import-intro"></p>
+      <label class="field">Clé Google
+        <input type="password" id="import-key" autocomplete="off" required>
+        <small>Elle sert le temps de la copie et n'est pas enregistrée.</small>
+      </label>
+      <p id="import-status" role="status" hidden></p>
+      <p class="form-error" id="import-error" role="alert" hidden></p>
+      <button type="submit" class="btn primary wide" id="import-submit">Récupérer les photos</button>
+    </form>
+  </dialog>
+  <dialog class="sheet small" id="login" aria-labelledby="login-title">
+    <div class="sheet-head">
+      <h2 id="login-title">Connexion</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
     </div>
+    <form class="sheet-body" id="login-form">
+      <p>Seul Gianni peut modifier le carnet. Pour le lire, pas besoin de compte.</p>
+      <label class="field">Token GitHub
+        <input type="password" id="login-token" autocomplete="current-password" placeholder="github_pat_…" required>
+      </label>
+      <label class="check"><input type="checkbox" id="login-remember" checked> Rester connecté sur cet appareil</label>
+      <p class="form-error" id="login-error" role="alert" hidden></p>
+      <button type="submit" class="btn primary wide" id="login-submit">Se connecter</button>
+      <p class="muted">Crée un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">token GitHub</a> sans aucune permission ni accès aux dépôts : il sert seulement à prouver que c'est toi.</p>
+    </form>
+  </dialog>
 
-    <!-- Modal FAQ -->
-<div class="modal fade" id="faq-modal" tabindex="-1">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">
-                    <i class="bi bi-question-circle-fill"></i> Questions Fréquentes
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="accordion" id="faqAccordion">
-                    
-                    <!-- Système de notation -->
-                    <div class="accordion-item">
-                        <h2 class="accordion-header">
-                            <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
-                                <i class="bi bi-star-fill me-2 text-warning"></i>
-                                <strong>Comment fonctionne le système de notation ?</strong>
-                            </button>
-                        </h2>
-                        <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#faqAccordion">
-                            <div class="accordion-body">
-                                <p><strong>🎯 Important :</strong> Tous les restaurants de cette liste sont déjà <em>excellents</em> ! Même une note de 3/5 ici correspond à un très bon restaurant, simplement moins exceptionnel comparé aux autres.</p>
-                                
-                                <p><strong>💡 Contexte :</strong> Sur Google Maps, la plupart de ces restaurants sont notés 4.5/5 ou plus. Ma notation est donc <em>relative</em> - elle compare uniquement les restaurants entre eux dans ma liste, pas par rapport à tous les restaurants en général.</p>
-                                
-                                <h6 class="mt-3 mb-2">📊 Calcul de la note finale :</h6>
-                                <ul class="mb-3">
-                                    <li><strong>🍽️ Plats</strong> (coefficient x2) - Le critère le plus important</li>
-                                    <li><strong>🍷 Vins</strong> (coefficient x1.5) - La qualité de la carte des vins et des vins testés</li>
-                                    <li><strong>😊 Accueil</strong> (coefficient x1.5) - Le service et l'ambiance</li>
-                                    <li><strong>🏛️ Lieu</strong> (coefficient x1) - Le cadre et la décoration</li>
-                                </ul>
-                                
-                                <div class="alert alert-info mb-0">
-                                    <strong>Formule :</strong><br>
-                                    Note finale = (Plats × 2 + Vins × 1.5 + Accueil × 1.5 + Lieu × 1) ÷ 6<br>
-                                    <small>Si les vins n'ont pas été testés, le critère est simplement retiré :
-                                    (Plats × 2 + Accueil × 1.5 + Lieu × 1) ÷ 4.5 — la note n'est pas pénalisée.</small>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Gamme de prix -->
-                    <div class="accordion-item">
-                        <h2 class="accordion-header">
-                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
-                                <i class="bi bi-currency-euro me-2 text-primary"></i>
-                                <strong>Comment interpréter les symboles de prix ?</strong>
-                            </button>
-                        </h2>
-                        <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
-                            <div class="accordion-body">
-                                <p>Les symboles € indiquent le prix moyen par personne :</p>
-                                
-                                <table class="table table-striped">
-                                    <thead>
-                                        <tr>
-                                            <th>Symbole</th>
-                                            <th>Fourchette de prix</th>
-                                            <th>Type d'établissement</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr>
-                                            <td><strong>€</strong></td>
-                                            <td>Moins de 20€</td>
-                                            <td>Brasseries, bistrots, restaurants simples, restauration rapide...</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>€€</strong></td>
-                                            <td>20-40€</td>
-                                            <td>Restaurants classiques, bon rapport qualité-prix</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>€€€</strong></td>
-                                            <td>40-80€</td>
-                                            <td>Restaurants avec des plats élaborés</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>€€€€</strong></td>
-                                            <td>Plus de 80€</td>
-                                            <td>Restaurants gastronomiques, restaurants étoilés</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                                
-                                <p class="mb-0"><em>Note : Ces prix sont indicatifs et peuvent varier selon les plats choisis et la formule (avec ou sans boissons).</em></p>
-                            </div>
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">
-                    <i class="bi bi-check-lg"></i> Compris !
-                </button>
-            </div>
-        </div>
+  <dialog class="sheet small" id="about" aria-labelledby="about-title">
+    <div class="sheet-head">
+      <h2 id="about-title">Comment je note</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Fermer"><svg class="i" aria-hidden="true"><use href="icons/lucide.svg#x"/></svg></button>
     </div>
-</div>
-
-<!-- Modal Lightbox pour agrandir les photos -->
-<div class="modal fade" id="photo-lightbox-modal" tabindex="-1">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
-        <div class="modal-content bg-dark">
-            <div class="modal-header border-0">
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body text-center position-relative">
-                <button class="btn btn-light position-absolute start-0 top-50 translate-middle-y ms-3" id="lightbox-prev" aria-label="Photo précédente" style="z-index: 1060;">
-                    <i class="bi bi-chevron-left"></i>
-                </button>
-                <img id="lightbox-image" src="" class="img-fluid" style="max-height: 70vh;">
-                <button class="btn btn-light position-absolute end-0 top-50 translate-middle-y me-3" id="lightbox-next" aria-label="Photo suivante" style="z-index: 1060;">
-                    <i class="bi bi-chevron-right"></i>
-                </button>
-            </div>
-            <div class="modal-footer border-0 justify-content-center">
-                <p id="lightbox-comment" class="text-white mb-0"></p>
-            </div>
-        </div>
+    <div class="sheet-body prose">
+      <p><strong>Toutes les adresses de ce carnet sont excellentes.</strong> Un 3 sur 5 ici reste un très bon resto, simplement un peu moins marquant que les autres. La plupart ont 4,5 ou plus sur Google Maps : mes notes les comparent entre eux, pas à tous les restos du monde.</p>
+      <h3>La note finale</h3>
+      <dl class="weights">
+        <div><dt>Plats</dt><dd>compte double</dd></div>
+        <div><dt>Vins</dt><dd>compte 1,5 fois : la carte et ce que j'ai goûté</dd></div>
+        <div><dt>Accueil</dt><dd>compte 1,5 fois : le service et l'ambiance</dd></div>
+        <div><dt>Lieu</dt><dd>compte une fois : le cadre et la décoration</dd></div>
+      </dl>
+      <p>Si je n'ai pas goûté les vins, ce critère est retiré du calcul : la note n'en souffre pas.</p>
+      <h3>Les prix</h3>
+      <dl class="weights">
+        <div><dt>€</dt><dd>moins de 20 € par personne</dd></div>
+        <div><dt>€€</dt><dd>de 20 à 40 €</dd></div>
+        <div><dt>€€€</dt><dd>de 40 à 80 €</dd></div>
+        <div><dt>€€€€</dt><dd>plus de 80 €</dd></div>
+      </dl>
+      <p class="muted">Des ordres de grandeur, qui varient selon les plats, la formule et les boissons.</p>
     </div>
-</div>
+  </dialog>
 
-    <!-- Région aria-live pour annonces aux lecteurs d'écran -->
-    <div id="sr-announcer" aria-live="assertive" aria-atomic="true" class="visually-hidden"></div>
+  <dialog class="sheet small" id="confirm" aria-labelledby="confirm-title">
+    <div class="sheet-body">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="btn" data-close>Annuler</button>
+      <button type="button" class="btn danger" id="confirm-ok"></button>
+    </div>
+  </dialog>
 
-    <!-- Scripts -->
-    <script src="vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
-    <!-- Leaflet chargé dynamiquement par map.js -->
-    <!-- Point d'entrée ES module : script.js importe api/auth/map/ui/filters -->
-    <script type="module" src="script.js"></script>
+  <div id="toasts" role="status"></div>
 </body>
 </html>
